@@ -6,6 +6,11 @@
 <meta name="robots" content="noindex">
 <title>صفحة المهندسين (تجريبية)</title>
 <meta name="claude:search" content="نموذج أولي لتطبيق جوال لمهندسي المواقع بالعربية: مهام يومية يكتب فيها المهندس ما أنجزه، وقوائم فحص للاستلامات حسب البند والدور والشقة، وطلب صرف يتحول إلى PDF، وصفحة متابعة للمدير. الدخول باسم مستخدم وكلمة سر.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-title" content="المهندسون">
+<meta name="theme-color" content="#2d4a7c">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#0f1828);--ink:light-dark(#14213a,#eaf0fa);--mut:light-dark(#56627a,#a5b3cb);--line:light-dark(#d5dbe6,#2c3a55);--soft:light-dark(#eef2f8,#19263d);--brand:light-dark(#2d4a7c,#2d4a7c);--link:light-dark(#2d4a7c,#a9c4f5);--ok:light-dark(#1c7a4b,#6fd6a0);--bad:light-dark(#b8321f,#ff9a88)}
@@ -40,6 +45,7 @@ nav a[aria-current]{background:var(--soft);color:var(--link);font-weight:700}
 .pick{align-self:end;min-height:46px;border:1px dashed var(--mut);border-radius:10px;display:grid;place-items:center;position:relative;cursor:pointer}.pick input{position:absolute;inset:0;margin:0;height:100%;opacity:0;cursor:pointer}.pick:focus-within{outline:3px solid #7fa6ea}
 .wa{color:var(--link);font-weight:700;padding:8px 0}
 .big{min-height:64px;font-size:19px;width:100%}.shot{width:100%;max-height:300px;object-fit:cover;border-radius:10px;background:var(--soft);min-height:120px}.warn{border:2px solid var(--bad);border-radius:10px;padding:12px 14px}
+.push{border:1px solid var(--line);background:var(--soft);border-radius:10px;padding:14px;margin-bottom:24px}
 .hb{display:flex;gap:8px;flex:none}.hb button{padding:6px 11px;font-size:14px}
 .tag{font-size:14px;font-weight:700}.ok{color:var(--ok)}.bad{color:var(--bad)}
 .seg{display:flex;gap:8px;flex:none}.seg button{min-width:72px;padding:6px 10px}
@@ -51,7 +57,7 @@ nav a[aria-current]{background:var(--soft);color:var(--link);font-weight:700}
 #toast{position:fixed;inset:auto 16px 84px;margin:auto;max-width:420px;background:#14213a;color:#fff;padding:12px 16px;border-radius:10px;text-align:center}
 .nums{display:flex;gap:26px;flex-wrap:wrap}.nums b{display:block;font-size:30px;line-height:1.2;font-variant-numeric:tabular-nums}
 </style>
-<header><div class="wrap top"><div><h1 id="title">صفحة المهندسين</h1><p id="sub">نسخة تجريبية</p></div><div class="hb"><button id="pwb" hidden>كلمة السر</button><button id="out" hidden>خروج</button></div></div></header>
+<header><div class="wrap top"><div><h1 id="title">صفحة المهندسين</h1><p id="sub">نسخة تجريبية</p></div><div class="hb"><button id="pwb" hidden>حسابي</button><button id="out" hidden>خروج</button></div></div></header>
 <main class="wrap" id="app"></main>
 <nav id="nav" hidden></nav>
 <input type="file" id="cam" accept="image/*" capture="environment" hidden aria-label="صورة من الموقع">
@@ -90,22 +96,69 @@ const state=()=>err?`<p class="bad">${esc(err)}</p><button data-retry style="mar
 
 const V={
 login:()=>busy?'<p class="mut">جارٍ التحميل…</p>':`<form id="loginf" class="stack"><h2>تسجيل الدخول</h2><label>اسم المستخدم<input id="un" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" data-keep dir="ltr" required></label><label>كلمة السر<input id="pw" data-keep type="password" autocomplete="current-password" dir="ltr" required></label><p class="bad" id="lerr" role="alert">${esc(err)}</p><button class="go">دخول</button></form>`,
-tasks:()=>`<h2>مهامي</h2><p class="mut">${today()}</p>${state()}<div style="margin-top:14px">${(tasks||[]).map(t=>{const d={...t,...edits[t.id]};return `<section class="item"><div class="top"><h2>${esc(t.title)}</h2><span class="tag ${t.status==='مكتملة'?'ok':''}">${esc(t.status)}</span></div>
+tasks:()=>`${pushBox()}<h2>مهامي</h2><p class="mut">${today()}</p>${state()}<div style="margin-top:14px">${(tasks||[]).map(t=>{const d={...t,...edits[t.id]};return `<section class="item"><div class="top"><h2>${esc(t.title)}</h2><span class="tag ${t.status==='مكتملة'?'ok':''}">${esc(t.status)}</span></div>
 <label>ما أُنجز<textarea id="d${t.id}" rows="3" maxlength="5000">${esc(d.done)}</textarea></label><label>الحالة<select id="s${t.id}">${opts(ST,d.status)}</select></label><button class="go" data-task="${t.id}">حفظ</button></section>`}).join('')||(tasks?'<p>لا توجد مهام مفتوحة.</p>':'')}</div>`,
 inspections:()=>{const {b,f,a}=S.sel,L=LISTS[b],k=i=>[b,f,a,i].join('|'),n=L.filter((_,i)=>S.checks[k(i)]).length;return `<div class="stack"><h2>الاستلامات</h2><div class="row"><label>البند<select id="b" data-sel="b">${opts(Object.keys(LISTS),b)}</select></label><label>الدور<select id="f" data-sel="f">${opts(FLOORS,f)}</select></label><label>الشقة<select id="a" data-sel="a">${opts(FLATS,a)}</select></label></div>
 <div><p>فُحص ${n} من ${L.length}</p><div class="bar"><i style="width:${n/L.length*100}%"></i></div></div>
 <div>${L.map((x,i)=>{const v=S.checks[k(i)];return `<div class="chk"><span>${esc(x)}</span><span class="seg"><button class="ok" aria-pressed="${v==='ok'}" data-chk="${i}" data-v="ok">مقبول</button><button class="bad" aria-pressed="${v==='bad'}" data-chk="${i}" data-v="bad">مرفوض</button></span></div>`}).join('')}</div><p class="mut">هذه الشاشة تجريبية: البنود مؤقتة، وما تحدده يبقى في هذا الجوال.</p></div>`},
 payments:()=>{const L=S.pays.filter(p=>p.eng===me.id),v=L.find(p=>p.id===S.view),d=S.draft;return `${v?`<div class="stack"><div class="top"><h2>طلب صرف رقم ${v.id}</h2><button data-close>إغلاق</button></div><canvas class="paper" id="paper" width="1240" height="1754" role="img" aria-label="معاينة طلب الصرف"></canvas><button class="go" id="pdf">مشاركة ملف PDF</button><p class="mut">اختر واتساب من قائمة المشاركة. وإن لم تظهر القائمة، نُزّل الملف على جهازك.</p></div>`:boss()?'<h2>طلبات الصرف</h2><p class="mut">لم تُربط بعد. تظهر هنا طلبات المهندسين في مرحلة لاحقة.</p>':`<form id="payf" class="stack"><h2>طلب صرف جديد</h2><p class="mut">هذه الشاشة تجريبية: الطلب يبقى في هذا الجوال.</p><label>المستفيد<input id="to" required value="${esc(d.to)}"></label><div class="row"><label>البند<select id="item">${opts([...Object.keys(LISTS),'أخرى'],d.item)}</select></label><label>المبلغ (ريال)<input id="amt" type="number" inputmode="decimal" min="0.01" step="0.01" required value="${esc(d.amt)}"></label></div><label>سبب الصرف<textarea id="why" rows="3" required>${esc(d.why)}</textarea></label><button class="go">إنشاء الطلب</button></form>
 <h2 style="margin-top:28px">الطلبات السابقة</h2>${L.map(p=>`<div class="chk"><span>رقم ${p.id}، ${esc(p.to)}<br><span class="mut">${money(p.amt)} ريال</span></span><button data-view="${p.id}">عرض</button></div>`).join('')||'<p class="mut">لا توجد طلبات بعد.</p>'}`}`},
-password:()=>`<form id="passf" class="stack"><h2>تغيير كلمة السر</h2>${me.must_change?'<p>كلمة السر الحالية مؤقتة. اختر كلمة سر جديدة لا يعرفها غيرك للمتابعة.</p>':''}<label>كلمة السر الحالية<input id="p0" data-keep type="password" autocomplete="current-password" dir="ltr" required></label><label>كلمة السر الجديدة<input id="p1" data-keep type="password" autocomplete="new-password" minlength="8" maxlength="72" dir="ltr" required></label><label>أعد كتابة الجديدة<input id="p2" data-keep type="password" autocomplete="new-password" minlength="8" maxlength="72" dir="ltr" required></label><p class="mut">8 خانات على الأقل.</p><p class="bad" role="alert" id="perr"></p><button class="go">حفظ كلمة السر</button>${me.must_change?'':'<button type="button" data-back>رجوع</button>'}</form>`,
+password:()=>`${me.must_change?'':pushBox(true)}<form id="passf" class="stack"><h2>تغيير كلمة السر</h2>${me.must_change?'<p>كلمة السر الحالية مؤقتة. اختر كلمة سر جديدة لا يعرفها غيرك للمتابعة.</p>':''}<label>كلمة السر الحالية<input id="p0" data-keep type="password" autocomplete="current-password" dir="ltr" required></label><label>كلمة السر الجديدة<input id="p1" data-keep type="password" autocomplete="new-password" minlength="8" maxlength="72" dir="ltr" required></label><label>أعد كتابة الجديدة<input id="p2" data-keep type="password" autocomplete="new-password" minlength="8" maxlength="72" dir="ltr" required></label><p class="mut">8 خانات على الأقل.</p><p class="bad" role="alert" id="perr"></p><button class="go">حفظ كلمة السر</button>${me.must_change?'':'<button type="button" data-back>رجوع</button>'}</form>`,
 attend:()=>boss()?bossAttend():myAttend(),
 accounts:()=>{const E=Object.values(people).filter(p=>p.role==='engineer').sort((a,b)=>b.active-a.active||a.name.localeCompare(b.name,'ar'));return `${state()}<form id="newf" class="stack"><h2>إضافة مهندس</h2><label>الاسم<input id="nn" data-keep maxlength="100" autocomplete="off" required></label><label>اسم المستخدم<input id="nu" data-keep dir="ltr" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" minlength="3" maxlength="30" required></label><p class="mut">بحروف إنجليزية صغيرة أو أرقام، مثل ahmed.</p><label>رقم الجوال (اختياري)<input id="nph" data-keep type="tel" inputmode="tel" dir="ltr" placeholder="05xxxxxxxx" autocomplete="off"></label><label>كلمة سر مؤقتة<input id="np" data-keep type="password" dir="ltr" autocomplete="new-password" minlength="8" maxlength="72" required></label><p class="mut">8 خانات على الأقل. سيُطلب من المهندس تغييرها عند أول دخول.</p><p class="bad" role="alert" id="nerr"></p><button class="go">إضافة المهندس</button></form>
 <h2 style="margin-top:30px">المهندسون</h2>${E.map(p=>`<section class="item"><div class="top"><div><b>${esc(p.name)}</b><p class="mut"><bdi>${esc(p.username)}</bdi>${p.active?(p.must_change?'، لم يغيّر كلمة السر المؤقتة بعد':''):''}</p></div><span class="tag ${p.active?'ok':'bad'}">${p.active?'نشط':'موقوف'}</span></div>${resetId===p.id?`<form id="resetf" class="stack"><label>كلمة سر مؤقتة جديدة<input id="rp" data-keep type="password" dir="ltr" autocomplete="new-password" minlength="8" maxlength="72" required></label><p class="bad" role="alert" id="rerr"></p><div class="row"><button class="go">حفظ</button><button type="button" data-reset="">إلغاء</button></div></form>`:phoneId===p.id?`<form id="phonef" class="stack"><label>رقم الجوال<input id="ph" data-keep type="tel" inputmode="tel" dir="ltr" placeholder="05xxxxxxxx" autocomplete="off"></label><p class="bad" role="alert" id="pherr"></p><div class="row"><button class="go">حفظ</button><button type="button" data-phone="">إلغاء</button></div></form>`:`<div class="row"><button data-phone="${esc(p.id)}">${p.phone?'الجوال: <bdi dir="ltr">+'+esc(p.phone)+'</bdi>':'إضافة رقم الجوال'}</button><button data-reset="${esc(p.id)}">كلمة سر جديدة</button><button data-active="${esc(p.id)}" data-to="${!p.active}">${p.active?'إيقاف الحساب':'تفعيل الحساب'}</button></div>`}</section>`).join('')||(tasks?'<p>لا يوجد مهندسون بعد.</p>':'')}`},
-admin:()=>{const L=tasks||[],E=Object.values(people).filter(p=>p.role==='engineer'&&p.active);return `${state()}${tasks?`<div class="nums"><span><b>${L.filter(t=>t.status==='مكتملة').length} من ${L.length}</b>مهام مكتملة</span><span><b>${L.filter(t=>t.status==='لم تبدأ').length}</b>لم تبدأ</span></div>
+admin:()=>{const L=tasks||[],E=Object.values(people).filter(p=>p.role==='engineer'&&p.active);return `${pushBox()}${state()}${tasks?`<div class="nums"><span><b>${L.filter(t=>t.status==='مكتملة').length} من ${L.length}</b>مهام مكتملة</span><span><b>${L.filter(t=>t.status==='لم تبدأ').length}</b>لم تبدأ</span></div>
 <form id="addf" class="stack" style="margin-top:26px"><h2>إسناد مهمة جديدة</h2><label>المهمة<input id="nt" required maxlength="300" value="${esc(newTask.t)}"></label><label>المهندس<select id="ne" required>${E.map(p=>`<option value="${esc(p.id)}"${p.id===newTask.e?' selected':''}>${esc(p.name)}</option>`).join('')}</select></label><button class="go">إضافة المهمة</button></form>
 <h2 style="margin-top:30px">مهام المهندسين</h2>${L.map(t=>`<section class="item"><div class="top"><b>${esc(t.title)}</b><span class="tag ${t.status==='مكتملة'?'ok':''}">${esc(t.status)}</span></div><p class="mut">${esc(people[t.engineer]?.name)}، آخر تحديث ${new Date(t.updated_at).toLocaleTimeString('ar-SA-u-nu-latn',{hour:'numeric',minute:'2-digit'})}</p><p>${esc(t.done)||'لم يكتب شيئًا بعد'}</p>${t.status==='لم تبدأ'?`<a class="wa" href="${esc(wa(t))}" target="_blank" rel="noopener">${people[t.engineer]?.phone?`مراسلة ${esc(people[t.engineer].name)} على واتساب`:'إبلاغه عبر واتساب (لم يُضف رقمه)'}</a>`:''}</section>`).join('')||'<p>لا توجد مهام مفتوحة.</p>'}`:''}`}
 };
 
+// Notifications: this phone subscribes, and the server sends.
+let push='wait',pushMsg='';
+const canPush='serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
+const ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const installed=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+const pushCall=async b=>{const {data,error}=await sb.functions.invoke('push',{body:b});if(error)throw error;return data};
+const bytes=k=>Uint8Array.from(atob(k.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-k.length%4)%4)),c=>c.charCodeAt(0));
+function pushBox(full){
+  if(push==='wait'||(!full&&(push==='on'||S.later)))return '';
+  const say=pushMsg?`<p role="status">${esc(pushMsg)}</p>`:'';
+  const later=full?'':'<button data-push="later">لاحقًا</button>';
+  const body=push==='on'?`<p class="ok">مفعّلة على هذا الجوال.</p>${say}<div class="row"><button data-push="test">إرسال إشعار تجريبي</button><button data-push="off">إيقاف</button></div>`
+   :push==='install'?`<p>في آيفون تعمل الإشعارات بعد إضافة الصفحة إلى الشاشة الرئيسية: افتحها في Safari، ثم زر المشاركة، ثم «إضافة إلى الشاشة الرئيسية». بعدها افتحها من الأيقونة وسجّل الدخول.</p>${later}`
+   :push==='denied'?`<p>الإشعارات مرفوضة لهذه الصفحة. اسمح بها من إعدادات الجوال أو المتصفح، ثم حدّث الصفحة.</p>${later}`
+   :push==='none'?`<p>هذا المتصفح لا يدعم الإشعارات. جرّب Chrome في أندرويد، أو Safari في آيفون.</p>${later}`
+   :`<p>${boss()?'يصلك إشعار عند تسجيل حضور أو انصراف خارج نطاق الموقع.':'يصلك إشعار عند إسناد مهمة جديدة إليك.'}</p>${say}<div class="row"><button class="go" data-push="on"${push==='busy'?' disabled':''}>${push==='busy'?'جارٍ التفعيل…':'تفعيل الإشعارات'}</button>${later}</div>`;
+  return `<section class="stack push"><h2>الإشعارات</h2>${body}</section>`;
+}
+const register=sub=>pushCall({action:'on',sub:sub.toJSON()});
+async function checkPush(){
+  if(!canPush){push=ios&&!installed?'install':'none';return}
+  if(Notification.permission==='denied'){push='denied';return}
+  push='off';
+  try{const w=await navigator.serviceWorker.register('sw.js'),sub=await w.pushManager.getSubscription();
+    if(sub&&Notification.permission==='granted'&&S.push===me?.id){await register(sub);push='on'}}catch{}
+}
+async function pushDo(a){
+  pushMsg='';
+  if(a==='later'){S.later=true;save();render();return}
+  if(a==='test'){try{await pushCall({action:'test'});pushMsg='أغلق شاشة الجوال الآن. يصل الإشعار بعد نحو 8 ثوانٍ.'}catch{pushMsg='لم يُرسل. تحقق من الإنترنت وحاول مرة أخرى.'}render();return}
+  if(a==='off'){await dropPush();push='off';render();return}
+  const ask=Notification.requestPermission();push='busy';render();
+  try{
+    const p=await ask;if(p!=='granted'){push=p==='denied'?'denied':'off';render();return}
+    await navigator.serviceWorker.register('sw.js');const w=await navigator.serviceWorker.ready,{key}=await pushCall({action:'key'});
+    let sub=await w.pushManager.getSubscription();
+    if(!sub)sub=await w.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:bytes(key)});
+    await register(sub);S.push=me.id;S.later=false;save();push='on';toast('فُعّلت الإشعارات');
+  }catch{push='off';pushMsg='لم تُفعّل الإشعارات. تحقق من الإنترنت وحاول مرة أخرى.'}
+  render();
+}
+async function dropPush(){
+  if(!canPush||!S.push)return;
+  try{const w=await navigator.serviceWorker.getRegistration(),sub=await w?.pushManager.getSubscription();
+    if(sub){const e=sub.endpoint;await sub.unsubscribe();await pushCall({action:'off',endpoint:e})}}catch{}
+  S.push=null;save();
+}
 function myAttend(){
   const L=att||[],next=L[0]?.kind==='حضور'?'انصراف':'حضور';
   return `<div class="stack"><h2>الحضور والانصراف</h2><p class="mut">${today()}</p>${state()}
@@ -196,7 +249,7 @@ async function enter(user){
   busy=false;
   if(error){err='تعذّر الاتصال. حدّث الصفحة وحاول مرة أخرى.';render();return}
   if(!data||!data.active){await sb.auth.signOut({scope:'local'});err=data?'هذا الحساب موقوف.':'هذا الحساب غير مضاف بعد.';render();return}
-  me=data;tasks=null;err='';edits={};render();load();
+  me=data;tasks=null;err='';edits={};push='wait';pushMsg='';render();load();checkPush().then(()=>me&&render());
   chan=sb.channel('live').on('postgres_changes',{event:'INSERT',schema:'public',table:'attendance'},async({new:a})=>{await load();if(boss()&&a.outside)toast(`تنبيه: ${people[a.engineer]?.name||'مهندس'} سجّل ${a.kind} خارج النطاق (${far(a.distance_m)})`)}).on('postgres_changes',{event:'*',schema:'public',table:'tasks'},load).subscribe();
 }
 const CODES={username:'اسم المستخدم غير صالح. استخدم حروفًا إنجليزية صغيرة أو أرقامًا، 3 خانات على الأقل.',name:'اكتب اسم المهندس.',password:'كلمة السر غير مقبولة. اختر كلمة أطول أو أقوى أو مختلفة عن السابقة.',exists:'اسم المستخدم مستخدم من قبل.',denied:'ليست لديك صلاحية. سجّل الدخول من جديد.'};
@@ -208,7 +261,8 @@ async function account(body){
 function leave(){resetId=null;phoneId=null;history.replaceState(null,'',location.pathname+location.search);att=null;day='';site=null;siteForm=false;pend=null;step='';photos.forEach(p=>p.then?.(u=>u&&URL.revokeObjectURL(u)));photos=new Map();wipe();me=null;tasks=null;people={};edits={};S.view=null;S.draft={};save();busy=false;if(chan){sb.removeChannel(chan);chan=null}render()}
 document.addEventListener('click',async e=>{
   const b=e.target.closest('button');if(!b)return;const D=b.dataset;
-  if(b.id==='out'){err='';await sb.auth.signOut({scope:'local'});leave()}
+  if(b.id==='out'){b.disabled=true;err='';await dropPush();b.disabled=false;await sb.auth.signOut({scope:'local'});leave()}
+  else if(D.push)pushDo(D.push);
   else if(D.cam){const c=$('#cam');c.value='';c.dataset.kind=D.cam;c.click()}
   else if('again' in D){record()}
   else if('drop' in D){pend=null;render()}
