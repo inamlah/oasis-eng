@@ -47,6 +47,7 @@ nav a[aria-current]{background:var(--soft);color:var(--link);font-weight:700}
 .big{min-height:64px;font-size:19px;width:100%}.shot{width:100%;max-height:300px;object-fit:cover;border-radius:10px;background:var(--soft);min-height:120px}.warn{border:2px solid var(--bad);border-radius:10px;padding:12px 14px}
 .push{border:1px solid var(--line);background:var(--soft);border-radius:10px;padding:14px;margin-bottom:24px}
 .days{display:flex;flex-wrap:wrap;gap:8px}.days label{flex:1 1 80px;display:flex;align-items:center;justify-content:center;gap:6px;min-height:46px;border:1px solid var(--line);border-radius:10px;padding:4px 8px}.days input{width:20px;min-height:20px;margin:0}
+.who{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;text-align:start;width:100%}
 .log{border-inline-start:3px solid var(--line);padding-inline-start:12px;display:grid;gap:10px}.log p{overflow-wrap:anywhere}nav:has(a:nth-child(5)) a{font-size:14px;padding-inline:2px}
 .hb{display:flex;gap:8px;flex:none}.hb button{padding:6px 11px;font-size:14px}
 .tag{font-size:14px;font-weight:700}.ok{color:var(--ok)}.bad{color:var(--bad)}
@@ -83,7 +84,7 @@ let S={checks:{},pays:[],draft:{},sel:{b:'العزل',f:'الأول',a:'شقة 1
 try{S={...S,...JSON.parse(localStorage.getItem(KEY)||'{}')}}catch{}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}};
 let rep={id:'',days:'7',text:'',ready:[],load:false,err:''};
-let own=null,chain=[],who='',openLog=0,logs=null,placeId=null,place={},newAcc={role:'engineer',boss:''};
+let edit=null,own=null,chain=[],who='',openLog=0,logs=null,placeId=null,place={},newAcc={role:'engineer',boss:''};
 let hist={from:'',to:'',who:'',type:'',rows:null,open:'',err:'',n:0};
 let phoneId=null,resetId=null,att=null,day='',site=null,siteForm=false,pend=null,step='',photos=new Map();
 const late=()=>day===isoDay()?(att||[]).filter(a=>a.outside).length:0;
@@ -115,6 +116,7 @@ function history_(t){
   if(openLog!==t.id)return `<button data-log="${t.id}">سجل التغييرات</button>`;
   const rows=(logs||[]).map((x,i)=>{const p=logs[i-1],o=[];
     if(!p)o.push('بداية السجل');if(!p||p.status!==x.status)o.push(`<b>الحالة: ${esc(x.status)}</b>`);
+    if(p&&p.title!==x.title)o.push('نص المهمة: '+esc(x.title));if(p&&p.due!==x.due)o.push(x.due?'المهلة: '+dayName(x.due):'أُلغيت المهلة');
     if(x.level>1&&x.level>(p?.level||0))o.push(`<b class="bad">${LV[x.level]}</b>`);
     if(x.problem&&x.problem!==p?.problem)o.push('المشكلة: '+esc(x.problem));
     if(x.done!==(p?.done||''))o.push(x.done?'ما أُنجز: '+esc(x.done):'مُسح نص ما أُنجز');
@@ -124,7 +126,7 @@ function history_(t){
 const riy=x=>new Date(Date.parse(x)+108e5).toISOString().slice(0,10);
 async function loadHist(){
   if(!me)return;const n=++hist.n;hist.to||=isoDay();hist.from||=addDays(hist.to,-6);hist.err='';
-  let q=sb.from('task_log').select('id,at,by_name,status,done,problem,level,tasks!inner(id,title,engineer,daily_id)').gte('at',hist.from+'T00:00:00+03:00').lt('at',addDays(hist.to,1)+'T00:00:00+03:00');
+  let q=sb.from('task_log').select('id,at,by_name,status,done,problem,level,title,due,tasks!inner(id,title,engineer,daily_id)').gte('at',hist.from+'T00:00:00+03:00').lt('at',addDays(hist.to,1)+'T00:00:00+03:00');
   if(hist.who)q=q.eq('tasks.engineer',hist.who);
   if(hist.type)q=hist.type==='daily'?q.not('tasks.daily_id','is',null):q.is('tasks.daily_id',null);
   const {data,error}=await q.order('id',{ascending:false}).limit(1000);
@@ -137,11 +139,11 @@ function histList(){
   for(const x of hist.rows){const d=riy(x.at);if(!D.has(d))D.set(d,new Map());const T=D.get(d);T.has(x.tasks.id)?T.get(x.tasks.id).push(x):T.set(x.tasks.id,[x])}
   const text=x=>`${x.problem?`<p class="bad">المشكلة: ${esc(x.problem)}${x.level>1?`، ${LV[x.level]}`:''}</p>`:''}<p>${esc(x.done)||'<span class="mut">لم يكتب شيئًا</span>'}</p>`;
   return [...D].map(([d,T])=>`<h2 style="margin-top:28px">${dayName(d)}</h2>${[...T.values()].map(E=>{const x=E[0],t=x.tasks,k=d+'|'+t.id;
-    return `<section class="item"><div class="top"><b>${esc(t.title)}</b>${stTag(x)}</div><p class="mut">${esc(t.engineer===me.id?me.name:people[t.engineer]?.name)}${t.daily_id?'، مهمة يومية':''}، آخر تحديث في هذا اليوم ${clock(x.at)}</p>${text(x)}${E.length>1?`<button data-ev="${k}">${hist.open===k?'إخفاء التحديثات':`كل تحديثات اليوم (${E.length})`}</button>${hist.open===k?`<div class="log">${E.map(y=>`<div><p class="mut">${clock(y.at)}${y.by_name?'، '+esc(y.by_name):''}</p><p><b>${esc(y.status)}</b></p>${text(y)}</div>`).join('')}</div>`:''}`:''}</section>`}).join('')}`).join('')||'<p style="margin-top:20px">لا توجد تحديثات في هذه الفترة.</p>';
+    return `<section class="item"><div class="top"><b>${esc(x.title||t.title)}</b>${stTag(x)}</div><p class="mut">${esc(t.engineer===me.id?me.name:people[t.engineer]?.name)}${t.daily_id?'، مهمة يومية':''}، آخر تحديث في هذا اليوم ${clock(x.at)}</p>${text(x)}${E.length>1?`<button data-ev="${k}">${hist.open===k?'إخفاء التحديثات':`كل تحديثات اليوم (${E.length})`}</button>${hist.open===k?`<div class="log">${E.map((y,i)=>{const p=E[i+1];return `<div><p class="mut">${clock(y.at)}${y.by_name?'، '+esc(y.by_name):''}</p>${p&&p.title!==y.title?`<p>نص المهمة: ${esc(y.title)}</p>`:''}${p&&p.due!==y.due?`<p>${y.due?'المهلة: '+dayName(y.due):'أُلغيت المهلة'}</p>`:''}<p><b>${esc(y.status)}</b></p>${text(y)}</div>`}).join('')}</div>`:''}`:''}</section>`}).join('')}`).join('')||'<p style="margin-top:20px">لا توجد تحديثات في هذه الفترة.</p>';
 }
 async function loadLog(){
   const id=openLog;if(!id)return;
-  const {data,error}=await sb.from('task_log').select('at,by_name,status,done,problem,level').eq('task_id',id).order('id').limit(500);
+  const {data,error}=await sb.from('task_log').select('at,by_name,status,done,problem,level,title,due').eq('task_id',id).order('id').limit(500);
   if(openLog!==id)return;if(error){toast('تعذّر تحميل السجل');openLog=0}else logs=data;render();
 }
 const dueOf=()=>newTask.lim==='date'?newTask.date||null:newTask.lim==='days'&&+newTask.n>0?addDays(isoDay(),+newTask.n):null;
@@ -149,7 +151,7 @@ const state=()=>err?`<p class="bad">${esc(err)}</p><button data-retry style="mar
 
 const V={
 login:()=>busy?'<p class="mut">جارٍ التحميل…</p>':`<form id="loginf" class="stack"><h2>تسجيل الدخول</h2><label>اسم المستخدم<input id="un" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" data-keep dir="ltr" required></label><label>كلمة السر<input id="pw" data-keep type="password" autocomplete="current-password" dir="ltr" required></label><p class="bad" id="lerr" role="alert">${esc(err)}</p><button class="go">دخول</button></form>`,
-tasks:()=>`${pushBox()}<div class="top"><h2>مهامي</h2><button data-hist>السجل</button></div><p class="mut">${today()}</p>${state()}<div style="margin-top:14px">${(tasks||[]).filter(t=>t.engineer===me.id).map(t=>{const d={...t,...edits[t.id]};return `<section class="item"><div class="top"><h2>${esc(t.title)}</h2>${stTag(t)}</div>
+tasks:()=>`${pushBox()}<div class="top"><h2>مهامي</h2><button data-hist="${lead()?esc(me.id):''}">السجل</button></div><p class="mut">${today()}</p>${state()}<div style="margin-top:14px">${(tasks||[]).filter(t=>t.engineer===me.id).map(t=>{const d={...t,...edits[t.id]};return `<section class="item"><div class="top"><h2>${esc(t.title)}</h2>${stTag(t)}</div>
 ${limit(t)}${t.created_name&&!t.daily_id?`<p class="mut">أسندها ${esc(t.created_name)}</p>`:''}
 ${t.status===PB?`<div class="warn stack"><p><b class="bad">أُبلغ عن المشكلة: ${esc(chain[t.level-1]||'المسؤول')}</b></p>${t.level<3&&chain[t.level]?`<p class="mut">إن لم تُحل، يمكنك تصعيدها.</p><button data-esc="${t.id}" data-to="${esc(chain[t.level])}">تصعيد إلى ${esc(chain[t.level])}</button>`:'<p class="mut">وصلت المشكلة إلى أعلى مستوى.</p>'}</div>`:''}
 <label>ما أُنجز<textarea id="d${t.id}" rows="3" maxlength="5000">${esc(d.done)}</textarea></label><label>الحالة<select id="s${t.id}">${opts(ST,d.status)}</select></label>
@@ -173,16 +175,18 @@ attend:()=>boss()?bossAttend():me.role==='supervisor'?myAttend()+'<div style="ma
 accounts:()=>{const P=Object.values(people),up=people[me.boss],heads=[...P.filter(p=>p.role==='manager'),...P.filter(p=>p.role==='supervisor')],by=(a,b)=>b.active-a.active||(b.role==='supervisor')-(a.role==='supervisor')||a.name.localeCompare(b.name,'ar');return `${state()}<form id="newf" class="stack"><h2>إضافة حساب</h2>${placeFields('a',newAcc,'')}<label>الاسم<input id="nn" data-keep maxlength="100" autocomplete="off" required></label><label>اسم المستخدم<input id="nu" data-keep dir="ltr" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" minlength="3" maxlength="30" required></label><p class="mut">بحروف إنجليزية صغيرة أو أرقام، مثل ahmed.</p><label>رقم الجوال (اختياري)<input id="nph" data-keep type="tel" inputmode="tel" dir="ltr" placeholder="05xxxxxxxx" autocomplete="off"></label><label>كلمة سر مؤقتة<input id="np" data-keep type="password" dir="ltr" autocomplete="new-password" minlength="8" maxlength="72" required></label><p class="mut">8 خانات على الأقل. سيُطلب منه تغييرها عند أول دخول.</p><p class="bad" role="alert" id="nerr"></p><button class="go">إضافة الحساب</button></form>
 ${up?`<h2 style="margin-top:30px">مديرك</h2><section class="item"><div class="top"><b>${esc(up.name)}</b><span class="tag ${up.active?'ok':'bad'}">${up.active?'نشط':'موقوف'}</span></div><p class="mut"><bdi>${esc(up.username)}</bdi>${up.must_change?'، لم يغيّر كلمة السر المؤقتة بعد':''}</p></section>`:''}
 ${heads.map(h=>{const T=P.filter(p=>p.boss===h.id&&p.role!=='manager').sort(by);return T.length?`<h2 style="margin-top:30px">${h.id===me.id?'تحت مسؤوليتك مباشرة':'فريق '+esc(h.name)}</h2>${T.map(p=>`<section class="item"><div class="top"><div><b>${esc(p.name)}</b><p class="mut">${ROLE[p.role]}، <bdi>${esc(p.username)}</bdi>${p.active?(p.must_change?'، لم يغيّر كلمة السر المؤقتة بعد':''):''}</p></div><span class="tag ${p.active?'ok':'bad'}">${p.active?'نشط':'موقوف'}</span></div>${resetId===p.id?`<form id="resetf" class="stack"><label>كلمة سر مؤقتة جديدة<input id="rp" data-keep type="password" dir="ltr" autocomplete="new-password" minlength="8" maxlength="72" required></label><p class="bad" role="alert" id="rerr"></p><div class="row"><button class="go">حفظ</button><button type="button" data-reset="">إلغاء</button></div></form>`:placeId===p.id?`<form id="placef" class="stack">${placeFields('p',place,p.id)}<p class="bad" role="alert" id="plerr"></p><div class="row"><button class="go">حفظ</button><button type="button" data-place="">إلغاء</button></div></form>`:phoneId===p.id?`<form id="phonef" class="stack"><label>رقم الجوال<input id="ph" data-keep type="tel" inputmode="tel" dir="ltr" placeholder="05xxxxxxxx" autocomplete="off"></label><p class="bad" role="alert" id="pherr"></p><div class="row"><button class="go">حفظ</button><button type="button" data-phone="">إلغاء</button></div></form>`:`<div class="row"><button data-report="${esc(p.id)}">تقرير</button><button data-phone="${esc(p.id)}">${p.phone?'الجوال: <bdi dir="ltr">+'+esc(p.phone)+'</bdi>':'إضافة رقم الجوال'}</button><button data-place="${esc(p.id)}">تغيير المسؤول</button><button data-reset="${esc(p.id)}">كلمة سر جديدة</button><button data-active="${esc(p.id)}" data-to="${!p.active}">${p.active?'إيقاف الحساب':'تفعيل الحساب'}</button></div>`}</section>`).join('')}`:''}).join('')||''}${tasks&&!team().length?'<p style="margin-top:20px">لا يوجد مهندسون بعد.</p>':''}`},
-admin:()=>{const L=(tasks||[]).filter(t=>t.engineer!==me.id&&(!who||t.engineer===who)),E=team().filter(p=>p.active);return `${boss()?pushBox():''}${state()}${tasks?`<div class="nums"><span><b>${L.filter(t=>t.status==='مكتملة').length} من ${L.length}</b>مهام مكتملة</span><span><b>${L.filter(t=>t.status==='لم تبدأ').length}</b>لم تبدأ</span><span><b class="${L.some(isLate)?'bad':''}">${L.filter(isLate).length}</b>متأخرة</span><span><b class="${L.some(t=>t.status===PB)?'bad':''}">${L.filter(t=>t.status===PB).length}</b>مشكلات</span></div>
-<form id="addf" class="stack" style="margin-top:26px"><h2>إسناد مهمة جديدة</h2><label>المهمة<input id="nt" required maxlength="300" value="${esc(newTask.t)}"></label><label>إلى<select id="ne" required>${E.map(p=>`<option value="${esc(p.id)}"${p.id===newTask.e?' selected':''}>${esc(p.name)}${p.role==='supervisor'?' (مسؤول)':''}</option>`).join('')}</select></label>
+admin:()=>{const all=(tasks||[]).filter(t=>t.engineer!==me.id),L=all.filter(t=>!who||t.engineer===who),E=team().filter(p=>p.active),dly=daily.filter(d=>!who||d.engineer===who),w=people[who];
+return `${boss()&&!w?pushBox():''}${state()}${tasks?`${w?`<div class="top"><div><h2>${esc(w.name)}</h2><p class="mut">${ROLE[w.role]}${w.active?'':'، حسابه موقوف'}</p></div><button data-who="">الجميع</button></div>`:''}<div class="nums"><span><b>${L.filter(t=>t.status==='مكتملة').length} من ${L.length}</b>مهام مكتملة</span><span><b>${L.filter(t=>t.status==='لم تبدأ').length}</b>لم تبدأ</span><span><b class="${L.some(isLate)?'bad':''}">${L.filter(isLate).length}</b>متأخرة</span><span><b class="${L.some(t=>t.status===PB)?'bad':''}">${L.filter(t=>t.status===PB).length}</b>مشكلات</span></div>
+${w?`<div class="row" style="margin-top:18px"><button data-report="${esc(who)}">تقرير</button><button data-hist="${esc(who)}">سجل مهامه السابقة</button></div>`
+:`<h2 style="margin-top:28px">متابعة كل شخص</h2><div class="stack" style="margin-top:10px">${team().filter(p=>p.active||all.some(t=>t.engineer===p.id)).map(p=>{const M=all.filter(t=>t.engineer===p.id&&t.status!=='مكتملة'),x=M.filter(t=>t.status===PB).length,y=M.filter(isLate).length;return `<button class="who" data-who="${esc(p.id)}"><b>${esc(p.name)}</b><span class="mut">غير مكتملة: ${M.length}${y?`، <span class="bad">متأخرة: ${y}</span>`:''}${x?`، <span class="bad">مشكلات: ${x}</span>`:''}</span></button>`}).join('')||'<p>لم يُضف أحد بعد.</p>'}</div>`}
+<h2 style="margin-top:30px">${w?'مهامه الحالية':boss()?'مهام الجميع':'مهام الفريق'}</h2><p class="mut">يظهر هنا آخر تحديث لكل مهمة.</p><div class="row" style="margin-top:8px">${E.length?'<button data-add>إضافة مهمة</button>':''}${w?'':'<button data-hist="">سجل المهام السابقة</button>'}</div>${L.map(t=>`<section class="item">${edit?.id===t.id?editForm(t):`<div class="top"><b>${esc(t.title)}</b>${stTag(t)}</div><p class="mut">${w?'':esc(people[t.engineer]?.name)+'، '}آخر تحديث ${stamp(t.updated_at)}</p>${limit(t)}
+${t.status===PB?`<div class="warn"><b class="bad">${LV[t.level]}</b><p>${esc(t.problem)}</p></div>`:''}<p>${esc(t.done)||'لم يكتب شيئًا بعد'}</p>${t.status==='لم تبدأ'||t.status===PB?`<a class="wa" href="${esc(wa(t))}" target="_blank" rel="noopener">${people[t.engineer]?.phone?`مراسلة ${esc(people[t.engineer].name)} على واتساب`:'مراسلته على واتساب (لم يُضف رقمه)'}</a>`:''}${boss()?`<div class="row"><button data-edit="${t.id}">تعديل</button>${openLog===t.id?'':history_(t)}</div>${openLog===t.id?history_(t):''}`:history_(t)}`}</section>`).join('')||'<p style="margin-top:14px">لا توجد مهام مفتوحة.</p>'}
+${dly.length?`<h2 style="margin-top:30px">المهام اليومية المتكررة</h2>${dly.map(d=>`<div class="chk"><span><b>${esc(d.title)}</b><br><span class="mut">${esc(people[d.engineer]?.name)}، ${d.days.length===7?'كل يوم':[6,0,1,2,3,4,5].filter(i=>d.days.includes(i)).map(i=>WD[i]).join('، ')}</span></span><button data-stop="${d.id}" style="flex:none">إيقاف</button></div>`).join('')}`:''}
+${E.length?`<form id="addf" class="stack" style="margin-top:36px"><h2>إسناد مهمة جديدة</h2><label>المهمة<input id="nt" required maxlength="300" value="${esc(newTask.t)}"></label><label>إلى<select id="ne" required>${E.map(p=>`<option value="${esc(p.id)}"${p.id===newTask.e?' selected':''}>${esc(p.name)}${p.role==='supervisor'?' (مسؤول)':''}</option>`).join('')}</select></label>
 <label>التكرار<select id="nr"><option value="">مرة واحدة</option><option value="1"${newTask.daily?' selected':''}>مهمة يومية متكررة</option></select></label>
 ${newTask.daily?`<fieldset style="border:0;padding:0;margin:0"><legend style="font-weight:500;padding:0 0 6px">أيام التكرار</legend><div class="days">${[6,0,1,2,3,4,5].map(i=>`<label><input type="checkbox" id="w${i}" data-dow="${i}"${newTask.days.includes(i)?' checked':''}>${WD[i]}</label>`).join('')}</div></fieldset>`
 :`<div class="row"><label>المهلة<select id="nl"><option value="">بلا مهلة</option><option value="date"${newTask.lim==='date'?' selected':''}>حتى تاريخ</option><option value="days"${newTask.lim==='days'?' selected':''}>عدد أيام</option></select></label>${newTask.lim==='date'?`<label>التاريخ<input type="date" id="nld" min="${isoDay()}" value="${esc(newTask.date)}" required></label>`:newTask.lim==='days'?`<label>عدد الأيام<input type="number" id="nln" inputmode="numeric" min="1" max="365" step="1" value="${esc(newTask.n)}" required></label>`:''}</div><p class="mut" id="nlp"${dueOf()?'':' hidden'}>${dueOf()?'تنتهي '+dayName(dueOf()):''}</p>`}
-<button class="go">إضافة المهمة</button></form>
-${daily.length?`<h2 style="margin-top:30px">المهام اليومية المتكررة</h2>${daily.map(d=>`<div class="chk"><span><b>${esc(d.title)}</b><br><span class="mut">${esc(people[d.engineer]?.name)}، ${d.days.length===7?'كل يوم':[6,0,1,2,3,4,5].filter(i=>d.days.includes(i)).map(i=>WD[i]).join('، ')}</span></span><button data-stop="${d.id}" style="flex:none">إيقاف</button></div>`).join('')}`:''}
-<h2 style="margin-top:30px">${boss()?'مهام الجميع':'مهام الفريق'}</h2><p class="mut">يظهر هنا آخر تحديث لكل مهمة.</p><button data-hist style="margin-top:8px">سجل المهام السابقة</button>${team().length>1?`<label style="margin-top:10px">عرض<select id="fw"><option value="">الجميع</option>${team().map(p=>`<option value="${esc(p.id)}"${p.id===who?' selected':''}>${esc(p.name)}</option>`).join('')}</select></label>`:''}${L.map(t=>`<section class="item"><div class="top"><b>${esc(t.title)}</b>${stTag(t)}</div><p class="mut">${esc(people[t.engineer]?.name)}، آخر تحديث ${stamp(t.updated_at)}</p>${limit(t)}
-${t.status===PB?`<div class="warn"><b class="bad">${LV[t.level]}</b><p>${esc(t.problem)}</p></div>`:''}<p>${esc(t.done)||'لم يكتب شيئًا بعد'}</p>${t.status==='لم تبدأ'||t.status===PB?`<a class="wa" href="${esc(wa(t))}" target="_blank" rel="noopener">${people[t.engineer]?.phone?`مراسلة ${esc(people[t.engineer].name)} على واتساب`:'مراسلته على واتساب (لم يُضف رقمه)'}</a>`:''}${history_(t)}</section>`).join('')||'<p>لا توجد مهام مفتوحة.</p>'}
-${!boss()&&E.length?`<h2 style="margin-top:30px">تقارير الفريق</h2><div class="row" style="margin-top:10px">${E.map(p=>`<button data-report="${esc(p.id)}">${esc(p.name)}</button>`).join('')}</div>`:''}`:''}`}
+<button class="go">إضافة المهمة</button></form>`:''}`:''}`}
 };
 
 // Notifications: this phone subscribes, and the server sends.
@@ -259,6 +263,7 @@ async function dropPush(){
     if(sub){const e=sub.endpoint;await sub.unsubscribe();await pushCall({action:'off',endpoint:e})}}catch{}
   S.push=null;save();
 }
+function editForm(t){const e=edit;return `<form id="editf" class="stack"><h2>تعديل المهمة</h2><label>المهمة<input id="et" data-e="title" required maxlength="300" value="${esc(e.title)}"></label>${t.daily_id?'<p class="mut">التعديل يخص مهمة هذا اليوم فقط، ولا يغيّر التكرار.</p>':`<label>المهلة (اتركها فارغة إن لم توجد)<input type="date" id="edu" data-e="due" min="${t.day}" value="${esc(e.due)}"></label>`}<label>الحالة<select id="es" data-e="status">${opts(ST,e.status)}</select></label>${e.status===PB?`<label>وصف المشكلة<textarea id="eq" data-e="problem" rows="3" maxlength="2000" required>${esc(e.problem)}</textarea></label>`:''}<label>ما أُنجز<textarea id="ed" data-e="done" rows="4" maxlength="5000">${esc(e.done)}</textarea></label><p class="bad" role="alert" id="eerr"></p><div class="row"><button class="go">حفظ التعديل</button><button type="button" data-edit="0">إلغاء</button></div></form>`}
 function placeFields(k,v,self){
   const P=Object.values(people).filter(p=>p.active&&p.id!==self),B=P.filter(p=>p.role==='manager'||(v.role==='engineer'&&p.role==='supervisor'));
   return `<label>الدور<select id="${k}role" data-acc="${k}"><option value="engineer">مهندس</option><option value="supervisor"${v.role==='supervisor'?' selected':''}>مسؤول عن مهندسين</option>${k==='a'&&!me.boss?`<option value="director"${v.role==='director'?' selected':''}>مديري (بصلاحياتي نفسها)</option>`:''}</select></label>${v.role==='director'?'<p class="mut">يرى كل شيء ويسند المهام، ويصل إليه التصعيد الثاني. لا يمكنك تغيير كلمة سره بعد الإضافة.</p>':`<label>المسؤول المباشر<select id="${k}boss" data-acc="${k}" required>${B.map(p=>`<option value="${esc(p.id)}"${p.id===(v.boss||me.id)?' selected':''}>${esc(p.name)}${p.id===me.id?' (أنت)':p.role==='supervisor'?' (مسؤول)':''}</option>`).join('')}</select></label>`}`;
@@ -344,7 +349,7 @@ async function load(){
   const id=me.id,[t,p,,q,c]=await Promise.all([sb.from('tasks').select('id,engineer,title,done,status,day,due,daily_id,updated_at,problem,level,created_name').or(`day.gte.${isoDay()},and(status.neq.مكتملة,daily_id.is.null)`).order('day',{ascending:false}).order('id',{ascending:false}).limit(200),sb.from('profiles').select('id,username,name,role,active,must_change,phone,boss'),loadAttend(),lead()?sb.from('daily_tasks').select('id,engineer,title,days').eq('active',true).order('id'):{data:[]},boss()?{data:[]}:sb.rpc('my_chain')]);
   if(me?.id!==id)return;
   if(t.error||p.error||q.error||c.error)err='تعذّر تحميل البيانات. تحقق من الإنترنت.';
-  else{if(att)err='';tasks=sorted(t.data);daily=q.data;people=Object.fromEntries(p.data.map(x=>[x.id,x]));chain=c.data.map(x=>x.name);me.boss=people[id]?.boss??me.boss;if(who&&!people[who])who=''}
+  else{if(att)err='';tasks=sorted(t.data);daily=q.data;people=Object.fromEntries(p.data.map(x=>[x.id,x]));chain=c.data.map(x=>x.name);me.boss=people[id]?.boss??me.boss;if(who&&!people[who])who='';if(edit&&!tasks.some(t=>t.id===edit.id))edit=null}
   render();if(openLog)loadLog();if(page()==='history')loadHist();
 }
 async function enter(user){
@@ -362,13 +367,13 @@ async function account(body){
   let c;try{c=(await error.context.json()).code}catch{}
   return CODES[c]||'لم تنجح العملية. تحقق من الإنترنت وحاول مرة أخرى.';
 }
-function leave(){hist={from:'',to:'',who:'',type:'',rows:null,open:'',err:'',n:hist.n+1};own=null;chain=[];who='';openLog=0;logs=null;placeId=null;newAcc={role:'engineer',boss:''};rep={id:'',days:'7',text:'',ready:[],load:false,err:''};resetId=null;phoneId=null;history.replaceState(null,'',location.pathname+location.search);att=null;day='';site=null;siteForm=false;pend=null;step='';photos.forEach(p=>p.then?.(u=>u&&URL.revokeObjectURL(u)));photos=new Map();wipe();me=null;tasks=null;people={};edits={};S.view=null;S.draft={};save();busy=false;if(chan){sb.removeChannel(chan);chan=null}render()}
+function leave(){edit=null;hist={from:'',to:'',who:'',type:'',rows:null,open:'',err:'',n:hist.n+1};own=null;chain=[];who='';openLog=0;logs=null;placeId=null;newAcc={role:'engineer',boss:''};rep={id:'',days:'7',text:'',ready:[],load:false,err:''};resetId=null;phoneId=null;history.replaceState(null,'',location.pathname+location.search);att=null;day='';site=null;siteForm=false;pend=null;step='';photos.forEach(p=>p.then?.(u=>u&&URL.revokeObjectURL(u)));photos=new Map();wipe();me=null;tasks=null;people={};edits={};S.view=null;S.draft={};save();busy=false;if(chan){sb.removeChannel(chan);chan=null}render()}
 document.addEventListener('click',async e=>{
   const b=e.target.closest('button');if(!b)return;const D=b.dataset;
   if(b.id==='out'){b.disabled=true;err='';await dropPush();b.disabled=false;await sb.auth.signOut({scope:'local'});leave()}
   else if(D.report){rep={id:D.report,days:'7',text:'',ready:[],load:true,err:''};phoneId=resetId=placeId=null;location.hash='report';makeReport()}
   else if('againReport' in D)makeReport();
-  else if('closeReport' in D)location.hash=boss()?'accounts':'admin';
+  else if('closeReport' in D)location.hash=boss()&&who!==rep.id?'accounts':'admin';
   else if(D.ready){rep.text=rep.ready.find(x=>x.id===+D.ready)?.body||rep.text;render();$('#rtext')?.focus()}
   else if('sendReport' in D){const t=rep.text.trim();if(!t){toast('الرسالة فارغة');return}window.open(`https://wa.me/${people[rep.id]?.phone||''}?text=${encodeURIComponent(t)}`,'_blank','noopener')}
   else if(D.stop){if(!D.sure){D.sure=1;b.textContent='تأكيد الإيقاف';return}b.disabled=true;const {data,error}=await sb.from('daily_tasks').update({active:false}).eq('id',+D.stop).select('id');toast(error||!data?.length?'لم يتوقف التكرار. حاول مرة أخرى.':'لن تتكرر المهمة بعد اليوم');await load()}
@@ -385,7 +390,10 @@ document.addEventListener('click',async e=>{
   else if('reset' in D){resetId=D.reset||null;phoneId=placeId=null;const r=$('#rp');if(r)r.value='';render();$('#rp')?.focus()}
   else if(D.active){if(D.to==='false'&&!D.sure){D.sure=1;b.textContent='اضغط مرة أخرى للإيقاف';return}b.disabled=true;const m=await account({action:'active',id:D.active,active:D.to==='true'});toast(m||(D.to==='true'?'فُعّل الحساب':'أُوقف الحساب'));await load()}
   else if('retry' in D){err='';render();load()}
-  else if('hist' in D){hist.rows=null;if(page()==='history'){render();loadHist()}else location.hash='history'}
+  else if('who' in D){who=D.who;newTask.e=who;edit=null;openLog=0;render();scrollTo(0,0)}
+  else if('add' in D){$('#addf')?.scrollIntoView({behavior:'smooth'});$('#nt')?.focus({preventScroll:true})}
+  else if(D.edit){const t=tasks.find(t=>t.id===+D.edit);edit=t?{id:t.id,at:t.updated_at,title:t.title,due:t.due||'',status:t.status,done:t.done,problem:t.problem||''}:null;openLog=0;render();$('#et')?.focus()}
+  else if('hist' in D){if(page()!=='history')hist.who=D.hist;hist.rows=null;if(page()==='history'){render();loadHist()}else location.hash='history'}
   else if('closeHist' in D)location.hash=boss()?'admin':TABS()[lead()?1:0][0];
   else if(D.ev){hist.open=hist.open===D.ev?'':D.ev;render()}
   else if(D.log){openLog=+D.log;logs=null;render();loadLog()}
@@ -407,7 +415,7 @@ document.addEventListener('change',async e=>{const t=e.target;
   if(t.id==='cam'&&t.files[0]&&me){pend={kind:t.dataset.kind,file:t.files[0],err:''};record();return}
   if(/^s\d+$/.test(t.id)){render();$('#q'+t.id.slice(1))?.focus();return}
   if(['hfrom','hto','hwho','htype'].includes(t.id)){if(t.type==='date'&&!(t.value&&t.validity.valid))return;hist[t.id.slice(1)]=t.value;if(hist.from>hist.to)hist[t.id==='hfrom'?'to':'from']=t.value;hist.rows=null;hist.open='';render();loadHist();return}
-  if(t.id==='fw'){who=t.value;render();return}
+  if(t.id==='es'){render();$('#eq')?.focus();return}
   if(t.dataset.acc){const v=t.dataset.acc==='a'?newAcc:place;if(t.id.endsWith('role')){v.role=t.value;v.boss=''}else v.boss=t.value;render();return}
   if(t.id==='rdays'){rep.days=t.value;makeReport();return}
   if(t.id==='nr'){newTask.daily=!!t.value;render();return}
@@ -416,7 +424,8 @@ document.addEventListener('change',async e=>{const t=e.target;
   if(t.id==='aday'&&t.value&&t.validity.valid){day=t.value;att=null;render();await loadAttend();render();return}
   if(t.dataset.sel){S.sel[t.dataset.sel]=t.value;save();render()}});
 document.addEventListener('input',e=>{const i=e.target.id,m=/^([dsq])(\d+)$/.exec(i);
-  if(m)(edits[m[2]]??={})[{d:'done',s:'status',q:'problem'}[m[1]]]=e.target.value;
+  if(e.target.dataset.e&&edit)edit[e.target.dataset.e]=e.target.value;
+  else if(m)(edits[m[2]]??={})[{d:'done',s:'status',q:'problem'}[m[1]]]=e.target.value;
   else if(i==='rtext')rep.text=e.target.value;
   else if(i==='nt')newTask.t=e.target.value;else if(i==='ne')newTask.e=e.target.value;
   else if(i==='nld'||i==='nln'){newTask[i==='nld'?'date':'n']=e.target.value;const d=e.target.validity.valid&&dueOf(),x=$('#nlp');if(x){x.hidden=!d;x.textContent=d?'تنتهي '+dayName(d):''}}
@@ -439,6 +448,12 @@ document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target
     me.must_change=false;wipe();toast('تغيّرت كلمة السر');history.replaceState(null,'','#'+TABS()[0][0]);render()}
   if(f.id==='newf'){$('#nerr').textContent='';const ph=phone($('#nph').value);if($('#nph').value.trim()&&!ph){$('#nerr').textContent='رقم الجوال غير صحيح. مثال: 0501234567';return}b.disabled=true;const un=$('#nu').value.trim().toLowerCase();const m=await account({action:'create',role:$('#arole').value,boss:$('#aboss')?.value,name:$('#nn').value,username:$('#nu').value,password:$('#np').value});
     if(!m){const q=ph?await sb.from('profiles').update({phone:ph}).eq('username',un):{};wipe();newAcc={role:'engineer',boss:''};toast(q.error?'أُضيف الحساب، ولم يُحفظ رقم الجوال':'أُضيف الحساب');await load()}const x=$('#nerr');if(x)x.textContent=m;const y=$('#newf .go');if(y)y.disabled=false}
+  if(f.id==='editf'){const x=edit,t=tasks.find(t=>t.id===x.id),say=m=>{const n=$('#eerr');if(n)n.textContent=m;const y=$('#editf .go');if(y)y.disabled=false};
+    if(!x.title.trim()){say('اكتب المهمة.');return}if(x.status===PB&&!x.problem.trim()){say('اكتب وصف المشكلة.');return}
+    b.disabled=true;const {data,error}=await sb.from('tasks').update({title:x.title.trim(),status:x.status,done:x.done,problem:x.status===PB?x.problem.trim():'',...(t?.daily_id?{}:{due:x.due||null})}).eq('id',x.id).eq('updated_at',x.at).select('id');
+    if(error){say('لم يُحفظ التعديل. تحقق من الإنترنت وحاول مرة أخرى.');return}
+    if(!data.length){say('عُدّلت المهمة من شخص آخر أثناء تعديلك. اضغط إلغاء لترى آخر تحديث، ثم عدّل من جديد.');await load();return}
+    if(edit===x)edit=null;toast('حُفظ التعديل');await load()}
   if(f.id==='placef'){b.disabled=true;const m=await account({action:'place',id:placeId,role:$('#prole').value,boss:$('#pboss').value});
     if(!m){placeId=null;toast('حُفظ التغيير');await load()}else{const x=$('#plerr');if(x)x.textContent=m;const y=$('#placef .go');if(y)y.disabled=false}}
   if(f.id==='phonef'){const v=$('#ph').value.trim(),n=phone(v);if(v&&!n){$('#pherr').textContent='رقم الجوال غير صحيح. مثال: 0501234567';return}
@@ -452,7 +467,7 @@ document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target
     if(error)toast('لم تُضف المهمة. حاول مرة أخرى.');else{const wasDaily=newTask.daily;Object.assign(newTask,{t:'',daily:false,lim:'',date:'',n:''});toast(wasDaily?'أُضيفت المهمة اليومية':'أُضيفت المهمة');await load()}b.disabled=false}
   if(f.id==='payf'){const id=Math.max(0,...S.pays.map(p=>p.id))+1;S.pays.unshift({id,eng:me.id,name:me.name,to:$('#to').value,item:$('#item').value,amt:$('#amt').value,why:$('#why').value,date:today()});S.draft={};S.view=id;save();render();toast('أُنشئ الطلب');scrollTo(0,0)}
 });
-addEventListener('hashchange',()=>{S.view=null;resetId=null;phoneId=null;placeId=null;openLog=0;logs=null;render();if(me&&page()==="history")loadHist();scrollTo(0,0)});
+addEventListener('hashchange',()=>{S.view=null;resetId=null;phoneId=null;placeId=null;openLog=0;logs=null;edit=null;render();if(me&&page()==="history")loadHist();scrollTo(0,0)});
 addEventListener('online',load);document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
 render();
 if(!sb){busy=false;err='تعذّر تحميل الصفحة كاملة. تحقق من الإنترنت ثم حدّثها.';render()}
