@@ -46,6 +46,7 @@ nav a[aria-current]{background:var(--soft);color:var(--link);font-weight:700}
 .wa{color:var(--link);font-weight:700;padding:8px 0}
 .big{min-height:64px;font-size:19px;width:100%}.shot{width:100%;max-height:300px;object-fit:cover;border-radius:10px;background:var(--soft);min-height:120px}.warn{border:2px solid var(--bad);border-radius:10px;padding:12px 14px}
 .push{border:1px solid var(--line);background:var(--soft);border-radius:10px;padding:14px;margin-bottom:24px}
+.days{display:flex;flex-wrap:wrap;gap:8px}.days label{flex:1 1 80px;display:flex;align-items:center;justify-content:center;gap:6px;min-height:46px;border:1px solid var(--line);border-radius:10px;padding:4px 8px}.days input{width:20px;min-height:20px;margin:0}
 .hb{display:flex;gap:8px;flex:none}.hb button{padding:6px 11px;font-size:14px}
 .tag{font-size:14px;font-weight:700}.ok{color:var(--ok)}.bad{color:var(--bad)}
 .seg{display:flex;gap:8px;flex:none}.seg button{min-width:72px;padding:6px 10px}
@@ -84,20 +85,30 @@ let phoneId=null,resetId=null,att=null,day='',site=null,siteForm=false,pend=null
 const late=()=>day===isoDay()?(att||[]).filter(a=>a.outside).length:0;
 const clock=t=>new Date(t).toLocaleTimeString('ar-SA-u-nu-latn',{hour:'numeric',minute:'2-digit',timeZone:'Asia/Riyadh'});
 const far=m=>m>=1000?(m/1000).toFixed(1)+' كم':m+' م';
-let me=null,tasks=null,people={},edits={},newTask={t:'',e:''},chan=null,busy=true,err='';
+let me=null,tasks=null,people={},edits={},newTask={t:'',e:'',daily:false,lim:'',date:'',n:'',days:[6,0,1,2,3,4]},daily=[],chan=null,busy=true,err='';
 let tm;const toast=m=>{const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(tm);tm=setTimeout(()=>t.hidden=true,3200)};
 const boss=()=>me?.role==='manager';
 const TABS=()=>boss()?[['admin','المتابعة'],['attend','الحضور'+(late()?` (${late()})`:'')],['accounts','المهندسون'],['payments','الصرف']]:[['tasks','مهامي'],['attend','الحضور'],['inspections','الاستلامات'],['payments','طلب صرف']];
 const page=()=>{const h=location.hash.slice(1);if(me.must_change||h==='password')return 'password';return TABS().some(t=>t[0]===h)?h:TABS()[0][0]};
 const opts=(a,v)=>a.map(x=>`<option${x===v?' selected':''}>${esc(x)}</option>`).join('');
-const wa=t=>`https://wa.me/${people[t.engineer]?.phone||''}?text=`+encodeURIComponent(`مهمة جديدة: ${t.title}`);
+const wa=t=>`https://wa.me/${people[t.engineer]?.phone||''}?text=`+encodeURIComponent(`مهمة جديدة: ${t.title}${t.due?'\nالمهلة: حتى '+dayName(t.due):''}`);
 const phone=v=>{let d=String(v).replace(/[٠-٩]/g,c=>c.charCodeAt(0)-1632).replace(/\D/g,'').replace(/^00/,'');if(/^05\d{8}$/.test(d))d='966'+d.slice(1);else if(/^5\d{8}$/.test(d))d='966'+d;else if(/^96605\d{8}$/.test(d))d='966'+d.slice(4);return /^9665\d{8}$/.test(d)||(/^[1-9]\d{7,14}$/.test(d)&&!d.startsWith('966'))?d:''};
+const WD=['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
+const addDays=(d,n)=>new Date(Date.parse(d+'T00:00:00Z')+n*864e5).toISOString().slice(0,10);
+const dayName=d=>new Date(d+'T00:00:00Z').toLocaleDateString('ar-SA-u-ca-gregory-nu-latn',{weekday:'long',day:'numeric',month:'long',timeZone:'UTC'});
+const left=t=>(Date.parse(t.due)-Date.parse(isoDay()))/864e5;
+const isLate=t=>t.due&&t.status!=='مكتملة'&&left(t)<0;
+const nDays=n=>n===1?'يوم واحد':n===2?'يومان':n<=10?n+' أيام':n+' يومًا';
+const limit=t=>{if(t.daily_id)return '<p class="mut">مهمة يومية</p>';if(!t.due)return '';const n=left(t),end=dayName(t.due);if(t.status==='مكتملة')return `<p class="mut">المهلة: ${end}</p>`;return n<0?`<p class="bad"><b>متأخرة: ${nDays(-n)}</b>، كانت المهلة ${end}</p>`:n===0?'<p class="bad"><b>المهلة تنتهي اليوم</b></p>':`<p class="mut">المهلة: ${end}، المتبقي ${nDays(n)}</p>`};
+const sorted=l=>[...l].sort((a,b)=>(a.status==='مكتملة')-(b.status==='مكتملة')||(a.due||'9')
+  .localeCompare(b.due||'9')||b.id-a.id);
+const dueOf=()=>newTask.lim==='date'?newTask.date||null:newTask.lim==='days'&&+newTask.n>0?addDays(isoDay(),+newTask.n):null;
 const state=()=>err?`<p class="bad">${esc(err)}</p><button data-retry style="margin-top:12px">إعادة المحاولة</button>`:tasks?'':'<p class="mut">جارٍ التحميل…</p>';
 
 const V={
 login:()=>busy?'<p class="mut">جارٍ التحميل…</p>':`<form id="loginf" class="stack"><h2>تسجيل الدخول</h2><label>اسم المستخدم<input id="un" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" data-keep dir="ltr" required></label><label>كلمة السر<input id="pw" data-keep type="password" autocomplete="current-password" dir="ltr" required></label><p class="bad" id="lerr" role="alert">${esc(err)}</p><button class="go">دخول</button></form>`,
 tasks:()=>`${pushBox()}<h2>مهامي</h2><p class="mut">${today()}</p>${state()}<div style="margin-top:14px">${(tasks||[]).map(t=>{const d={...t,...edits[t.id]};return `<section class="item"><div class="top"><h2>${esc(t.title)}</h2><span class="tag ${t.status==='مكتملة'?'ok':''}">${esc(t.status)}</span></div>
-<label>ما أُنجز<textarea id="d${t.id}" rows="3" maxlength="5000">${esc(d.done)}</textarea></label><label>الحالة<select id="s${t.id}">${opts(ST,d.status)}</select></label><button class="go" data-task="${t.id}">حفظ</button></section>`}).join('')||(tasks?'<p>لا توجد مهام مفتوحة.</p>':'')}</div>`,
+${limit(t)}<label>ما أُنجز<textarea id="d${t.id}" rows="3" maxlength="5000">${esc(d.done)}</textarea></label><label>الحالة<select id="s${t.id}">${opts(ST,d.status)}</select></label><button class="go" data-task="${t.id}">حفظ</button></section>`}).join('')||(tasks?'<p>لا توجد مهام مفتوحة.</p>':'')}</div>`,
 inspections:()=>{const {b,f,a}=S.sel,L=LISTS[b],k=i=>[b,f,a,i].join('|'),n=L.filter((_,i)=>S.checks[k(i)]).length;return `<div class="stack"><h2>الاستلامات</h2><div class="row"><label>البند<select id="b" data-sel="b">${opts(Object.keys(LISTS),b)}</select></label><label>الدور<select id="f" data-sel="f">${opts(FLOORS,f)}</select></label><label>الشقة<select id="a" data-sel="a">${opts(FLATS,a)}</select></label></div>
 <div><p>فُحص ${n} من ${L.length}</p><div class="bar"><i style="width:${n/L.length*100}%"></i></div></div>
 <div>${L.map((x,i)=>{const v=S.checks[k(i)];return `<div class="chk"><span>${esc(x)}</span><span class="seg"><button class="ok" aria-pressed="${v==='ok'}" data-chk="${i}" data-v="ok">مقبول</button><button class="bad" aria-pressed="${v==='bad'}" data-chk="${i}" data-v="bad">مرفوض</button></span></div>`}).join('')}</div><p class="mut">هذه الشاشة تجريبية: البنود مؤقتة، وما تحدده يبقى في هذا الجوال.</p></div>`},
@@ -107,9 +118,14 @@ password:()=>`${me.must_change?'':pushBox(true)}<form id="passf" class="stack"><
 attend:()=>boss()?bossAttend():myAttend(),
 accounts:()=>{const E=Object.values(people).filter(p=>p.role==='engineer').sort((a,b)=>b.active-a.active||a.name.localeCompare(b.name,'ar'));return `${state()}<form id="newf" class="stack"><h2>إضافة مهندس</h2><label>الاسم<input id="nn" data-keep maxlength="100" autocomplete="off" required></label><label>اسم المستخدم<input id="nu" data-keep dir="ltr" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" minlength="3" maxlength="30" required></label><p class="mut">بحروف إنجليزية صغيرة أو أرقام، مثل ahmed.</p><label>رقم الجوال (اختياري)<input id="nph" data-keep type="tel" inputmode="tel" dir="ltr" placeholder="05xxxxxxxx" autocomplete="off"></label><label>كلمة سر مؤقتة<input id="np" data-keep type="password" dir="ltr" autocomplete="new-password" minlength="8" maxlength="72" required></label><p class="mut">8 خانات على الأقل. سيُطلب من المهندس تغييرها عند أول دخول.</p><p class="bad" role="alert" id="nerr"></p><button class="go">إضافة المهندس</button></form>
 <h2 style="margin-top:30px">المهندسون</h2>${E.map(p=>`<section class="item"><div class="top"><div><b>${esc(p.name)}</b><p class="mut"><bdi>${esc(p.username)}</bdi>${p.active?(p.must_change?'، لم يغيّر كلمة السر المؤقتة بعد':''):''}</p></div><span class="tag ${p.active?'ok':'bad'}">${p.active?'نشط':'موقوف'}</span></div>${resetId===p.id?`<form id="resetf" class="stack"><label>كلمة سر مؤقتة جديدة<input id="rp" data-keep type="password" dir="ltr" autocomplete="new-password" minlength="8" maxlength="72" required></label><p class="bad" role="alert" id="rerr"></p><div class="row"><button class="go">حفظ</button><button type="button" data-reset="">إلغاء</button></div></form>`:phoneId===p.id?`<form id="phonef" class="stack"><label>رقم الجوال<input id="ph" data-keep type="tel" inputmode="tel" dir="ltr" placeholder="05xxxxxxxx" autocomplete="off"></label><p class="bad" role="alert" id="pherr"></p><div class="row"><button class="go">حفظ</button><button type="button" data-phone="">إلغاء</button></div></form>`:`<div class="row"><button data-phone="${esc(p.id)}">${p.phone?'الجوال: <bdi dir="ltr">+'+esc(p.phone)+'</bdi>':'إضافة رقم الجوال'}</button><button data-reset="${esc(p.id)}">كلمة سر جديدة</button><button data-active="${esc(p.id)}" data-to="${!p.active}">${p.active?'إيقاف الحساب':'تفعيل الحساب'}</button></div>`}</section>`).join('')||(tasks?'<p>لا يوجد مهندسون بعد.</p>':'')}`},
-admin:()=>{const L=tasks||[],E=Object.values(people).filter(p=>p.role==='engineer'&&p.active);return `${pushBox()}${state()}${tasks?`<div class="nums"><span><b>${L.filter(t=>t.status==='مكتملة').length} من ${L.length}</b>مهام مكتملة</span><span><b>${L.filter(t=>t.status==='لم تبدأ').length}</b>لم تبدأ</span></div>
-<form id="addf" class="stack" style="margin-top:26px"><h2>إسناد مهمة جديدة</h2><label>المهمة<input id="nt" required maxlength="300" value="${esc(newTask.t)}"></label><label>المهندس<select id="ne" required>${E.map(p=>`<option value="${esc(p.id)}"${p.id===newTask.e?' selected':''}>${esc(p.name)}</option>`).join('')}</select></label><button class="go">إضافة المهمة</button></form>
-<h2 style="margin-top:30px">مهام المهندسين</h2>${L.map(t=>`<section class="item"><div class="top"><b>${esc(t.title)}</b><span class="tag ${t.status==='مكتملة'?'ok':''}">${esc(t.status)}</span></div><p class="mut">${esc(people[t.engineer]?.name)}، آخر تحديث ${new Date(t.updated_at).toLocaleTimeString('ar-SA-u-nu-latn',{hour:'numeric',minute:'2-digit'})}</p><p>${esc(t.done)||'لم يكتب شيئًا بعد'}</p>${t.status==='لم تبدأ'?`<a class="wa" href="${esc(wa(t))}" target="_blank" rel="noopener">${people[t.engineer]?.phone?`مراسلة ${esc(people[t.engineer].name)} على واتساب`:'إبلاغه عبر واتساب (لم يُضف رقمه)'}</a>`:''}</section>`).join('')||'<p>لا توجد مهام مفتوحة.</p>'}`:''}`}
+admin:()=>{const L=tasks||[],E=Object.values(people).filter(p=>p.role==='engineer'&&p.active);return `${pushBox()}${state()}${tasks?`<div class="nums"><span><b>${L.filter(t=>t.status==='مكتملة').length} من ${L.length}</b>مهام مكتملة</span><span><b>${L.filter(t=>t.status==='لم تبدأ').length}</b>لم تبدأ</span><span><b class="${L.some(isLate)?'bad':''}">${L.filter(isLate).length}</b>متأخرة</span></div>
+<form id="addf" class="stack" style="margin-top:26px"><h2>إسناد مهمة جديدة</h2><label>المهمة<input id="nt" required maxlength="300" value="${esc(newTask.t)}"></label><label>المهندس<select id="ne" required>${E.map(p=>`<option value="${esc(p.id)}"${p.id===newTask.e?' selected':''}>${esc(p.name)}</option>`).join('')}</select></label>
+<label>التكرار<select id="nr"><option value="">مرة واحدة</option><option value="1"${newTask.daily?' selected':''}>مهمة يومية متكررة</option></select></label>
+${newTask.daily?`<fieldset style="border:0;padding:0;margin:0"><legend style="font-weight:500;padding:0 0 6px">أيام التكرار</legend><div class="days">${[6,0,1,2,3,4,5].map(i=>`<label><input type="checkbox" id="w${i}" data-dow="${i}"${newTask.days.includes(i)?' checked':''}>${WD[i]}</label>`).join('')}</div></fieldset>`
+:`<div class="row"><label>المهلة<select id="nl"><option value="">بلا مهلة</option><option value="date"${newTask.lim==='date'?' selected':''}>حتى تاريخ</option><option value="days"${newTask.lim==='days'?' selected':''}>عدد أيام</option></select></label>${newTask.lim==='date'?`<label>التاريخ<input type="date" id="nld" min="${isoDay()}" value="${esc(newTask.date)}" required></label>`:newTask.lim==='days'?`<label>عدد الأيام<input type="number" id="nln" inputmode="numeric" min="1" max="365" step="1" value="${esc(newTask.n)}" required></label>`:''}</div><p class="mut" id="nlp"${dueOf()?'':' hidden'}>${dueOf()?'تنتهي '+dayName(dueOf()):''}</p>`}
+<button class="go">إضافة المهمة</button></form>
+${daily.length?`<h2 style="margin-top:30px">المهام اليومية المتكررة</h2>${daily.map(d=>`<div class="chk"><span><b>${esc(d.title)}</b><br><span class="mut">${esc(people[d.engineer]?.name)}، ${d.days.length===7?'كل يوم':[6,0,1,2,3,4,5].filter(i=>d.days.includes(i)).map(i=>WD[i]).join('، ')}</span></span><button data-stop="${d.id}" style="flex:none">إيقاف</button></div>`).join('')}`:''}
+<h2 style="margin-top:30px">مهام المهندسين</h2>${L.map(t=>`<section class="item"><div class="top"><b>${esc(t.title)}</b><span class="tag ${t.status==='مكتملة'?'ok':''}">${esc(t.status)}</span></div><p class="mut">${esc(people[t.engineer]?.name)}، آخر تحديث ${new Date(t.updated_at).toLocaleTimeString('ar-SA-u-nu-latn',{hour:'numeric',minute:'2-digit'})}</p>${limit(t)}<p>${esc(t.done)||'لم يكتب شيئًا بعد'}</p>${t.status==='لم تبدأ'?`<a class="wa" href="${esc(wa(t))}" target="_blank" rel="noopener">${people[t.engineer]?.phone?`مراسلة ${esc(people[t.engineer].name)} على واتساب`:'إبلاغه عبر واتساب (لم يُضف رقمه)'}</a>`:''}</section>`).join('')||'<p>لا توجد مهام مفتوحة.</p>'}`:''}`}
 };
 
 // Notifications: this phone subscribes, and the server sends.
@@ -237,10 +253,10 @@ async function loadAttend(){
 async function load(){
   if(!me)return;
   if(!day||(!boss()&&day!==isoDay()))day=isoDay();
-  const who=me.id,[t,p]=await Promise.all([sb.from('tasks').select('id,engineer,title,done,status,day,updated_at').or(`status.neq.مكتملة,day.gte.${isoDay()}`).order('day',{ascending:false}).order('id',{ascending:false}).limit(200),boss()?sb.from('profiles').select('id,username,name,role,active,must_change,phone'):{data:[]},loadAttend()]);
+  const who=me.id,[t,p,,q]=await Promise.all([sb.from('tasks').select('id,engineer,title,done,status,day,due,daily_id,updated_at').or(`day.gte.${isoDay()},and(status.neq.مكتملة,daily_id.is.null)`).order('day',{ascending:false}).order('id',{ascending:false}).limit(200),boss()?sb.from('profiles').select('id,username,name,role,active,must_change,phone'):{data:[]},loadAttend(),boss()?sb.from('daily_tasks').select('id,engineer,title,days').eq('active',true).order('id'):{data:[]}]);
   if(me?.id!==who)return;
-  if(t.error||p.error)err='تعذّر تحميل البيانات. تحقق من الإنترنت.';
-  else{if(att)err='';tasks=t.data;people=Object.fromEntries(p.data.map(x=>[x.id,x]))}
+  if(t.error||p.error||q.error)err='تعذّر تحميل البيانات. تحقق من الإنترنت.';
+  else{if(att)err='';tasks=sorted(t.data);daily=q.data;people=Object.fromEntries(p.data.map(x=>[x.id,x]))}
   render();
 }
 async function enter(user){
@@ -262,6 +278,7 @@ function leave(){resetId=null;phoneId=null;history.replaceState(null,'',location
 document.addEventListener('click',async e=>{
   const b=e.target.closest('button');if(!b)return;const D=b.dataset;
   if(b.id==='out'){b.disabled=true;err='';await dropPush();b.disabled=false;await sb.auth.signOut({scope:'local'});leave()}
+  else if(D.stop){if(!D.sure){D.sure=1;b.textContent='تأكيد الإيقاف';return}b.disabled=true;const {data,error}=await sb.from('daily_tasks').update({active:false}).eq('id',+D.stop).select('id');toast(error||!data?.length?'لم يتوقف التكرار. حاول مرة أخرى.':'لن تتكرر المهمة بعد اليوم');await load()}
   else if(D.push)pushDo(D.push);
   else if(D.cam){const c=$('#cam');c.value='';c.dataset.kind=D.cam;c.click()}
   else if('again' in D){record()}
@@ -285,11 +302,15 @@ document.addEventListener('click',async e=>{
 });
 document.addEventListener('change',async e=>{const t=e.target;
   if(t.id==='cam'&&t.files[0]&&me){pend={kind:t.dataset.kind,file:t.files[0],err:''};record();return}
+  if(t.id==='nr'){newTask.daily=!!t.value;render();return}
+  if(t.id==='nl'){newTask.lim=t.value;render();return}
+  if(t.dataset.dow){const i=+t.dataset.dow;newTask.days=t.checked?[...newTask.days,i]:newTask.days.filter(x=>x!==i);return}
   if(t.id==='aday'&&t.value&&t.validity.valid){day=t.value;att=null;render();await loadAttend();render();return}
   if(t.dataset.sel){S.sel[t.dataset.sel]=t.value;save();render()}});
 document.addEventListener('input',e=>{const i=e.target.id,m=/^([ds])(\d+)$/.exec(i);
   if(m)(edits[m[2]]??={})[m[1]==='d'?'done':'status']=e.target.value;
   else if(i==='nt')newTask.t=e.target.value;else if(i==='ne')newTask.e=e.target.value;
+  else if(i==='nld'||i==='nln'){newTask[i==='nld'?'date':'n']=e.target.value;const d=e.target.validity.valid&&dueOf(),x=$('#nlp');if(x){x.hidden=!d;x.textContent=d?'تنتهي '+dayName(d):''}}
   else if(['to','item','amt','why'].includes(i)){S.draft[i]=e.target.value;save()}});
 document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target,b=f.querySelector('.go');
   if(f.id==='loginf'){b.disabled=true;const u=$('#un').value.trim().toLowerCase(),{data,error}=await sb.auth.signInWithPassword({email:u.includes('@')?u:u+DOMAIN,password:$('#pw').value});
@@ -314,8 +335,10 @@ document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target
     if(error||!data?.length){$('#pherr').textContent='لم يُحفظ. حاول مرة أخرى.';b.disabled=false}else{people[phoneId].phone=n||null;phoneId=null;$('#ph').value='';render();toast('حُفظ رقم الجوال');await load()}}
   if(f.id==='resetf'){b.disabled=true;const m=await account({action:'reset',id:resetId,password:$('#rp').value});
     if(!m){resetId=null;$('#rp').value='';toast('حُفظت كلمة السر المؤقتة');await load()}else{const x=$('#rerr');if(x)x.textContent=m;const y=$('#resetf .go');if(y)y.disabled=false}}
-  if(f.id==='addf'){b.disabled=true;const {error}=await sb.from('tasks').insert({engineer:$('#ne').value,title:$('#nt').value.trim()});
-    if(error)toast('لم تُضف المهمة. حاول مرة أخرى.');else{newTask.t='';toast('أُضيفت المهمة');await load()}b.disabled=false}
+  if(f.id==='addf'){const base={engineer:$('#ne').value,title:$('#nt').value.trim()};if(!base.title){toast('اكتب المهمة أولًا');return}
+    if(newTask.daily&&!newTask.days.length){toast('اختر يومًا واحدًا على الأقل');return}
+    b.disabled=true;const {error}=newTask.daily?await sb.from('daily_tasks').insert({...base,days:newTask.days}):await sb.from('tasks').insert({...base,due:dueOf()});
+    if(error)toast('لم تُضف المهمة. حاول مرة أخرى.');else{const wasDaily=newTask.daily;Object.assign(newTask,{t:'',daily:false,lim:'',date:'',n:''});toast(wasDaily?'أُضيفت المهمة اليومية':'أُضيفت المهمة');await load()}b.disabled=false}
   if(f.id==='payf'){const id=Math.max(0,...S.pays.map(p=>p.id))+1;S.pays.unshift({id,eng:me.id,name:me.name,to:$('#to').value,item:$('#item').value,amt:$('#amt').value,why:$('#why').value,date:today()});S.draft={};S.view=id;save();render();toast('أُنشئ الطلب');scrollTo(0,0)}
 });
 addEventListener('hashchange',()=>{S.view=null;resetId=null;phoneId=null;render();scrollTo(0,0)});
