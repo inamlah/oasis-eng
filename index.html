@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
 <title>صفحة المهندسين (تجريبية)</title>
-<meta name="claude:search" content="نموذج أولي لتطبيق جوال لمهندسي المواقع بالعربية: مهام يومية يكتب فيها المهندس ما أنجزه، وقوائم فحص للاستلامات حسب البند والدور والشقة، وطلب صرف يتحول إلى PDF، وصفحة متابعة للمدير. البيانات تجريبية.">
+<meta name="claude:search" content="نموذج أولي لتطبيق جوال لمهندسي المواقع بالعربية: مهام يومية يكتب فيها المهندس ما أنجزه، وقوائم فحص للاستلامات حسب البند والدور والشقة، وطلب صرف يتحول إلى PDF، وصفحة متابعة للمدير. الدخول باسم مستخدم وكلمة سر.">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#0f1828);--ink:light-dark(#14213a,#eaf0fa);--mut:light-dark(#56627a,#a5b3cb);--line:light-dark(#d5dbe6,#2c3a55);--soft:light-dark(#eef2f8,#19263d);--brand:light-dark(#2d4a7c,#2d4a7c);--link:light-dark(#2d4a7c,#a9c4f5);--ok:light-dark(#1c7a4b,#6fd6a0);--bad:light-dark(#b8321f,#ff9a88)}
@@ -38,6 +38,7 @@ nav a[aria-current]{background:var(--soft);color:var(--link);font-weight:700}
 .stack{display:grid;gap:14px}.item{border-top:1px solid var(--line);padding:18px 0;display:grid;gap:12px}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.row>*{flex:1 1 130px}
 .pick{align-self:end;min-height:46px;border:1px dashed var(--mut);border-radius:10px;display:grid;place-items:center;position:relative;cursor:pointer}.pick input{position:absolute;inset:0;margin:0;height:100%;opacity:0;cursor:pointer}.pick:focus-within{outline:3px solid #7fa6ea}
+.wa{color:var(--link);font-weight:700;padding:8px 0}
 .tag{font-size:14px;font-weight:700}.ok{color:var(--ok)}.bad{color:var(--bad)}
 .seg{display:flex;gap:8px;flex:none}.seg button{min-width:72px;padding:6px 10px}
 .seg [aria-pressed=true]{font-weight:700;border-width:2px;border-color:currentColor;background:var(--soft)}
@@ -48,44 +49,49 @@ nav a[aria-current]{background:var(--soft);color:var(--link);font-weight:700}
 #toast{position:fixed;inset:auto 16px 84px;margin:auto;max-width:420px;background:#14213a;color:#fff;padding:12px 16px;border-radius:10px;text-align:center}
 .nums{display:flex;gap:26px;flex-wrap:wrap}.nums b{display:block;font-size:30px;line-height:1.2;font-variant-numeric:tabular-nums}
 </style>
-<header><div class="wrap top"><div><h1 id="title">صفحة المهندسين</h1><p id="sub">نموذج تجريبي ببيانات وهمية</p></div><button id="out" hidden>خروج</button></div></header>
+<header><div class="wrap top"><div><h1 id="title">صفحة المهندسين</h1><p id="sub">نسخة تجريبية</p></div><button id="out" hidden>خروج</button></div></header>
 <main class="wrap" id="app"></main>
 <nav id="nav" hidden></nav>
 <div id="toast" role="status" hidden></div>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js" integrity="sha384-JcnsjUPPylna1s1fvi1u12X5qjY5OL56iySh75FdtrwhO/SWXgMjoVqcKyIIWOLk" crossorigin="anonymous"></script>
 <script>
 {
-const $=s=>document.querySelector(s),KEY='eng-demo-1';
+// The publishable key is meant to be public. Row-level security in Supabase protects the data.
+const URL_='https://swdmqswvjhfxmnddqcny.supabase.co',PUB='sb_publishable_iZPS0wXjt_uYYKrX2L5pQQ_UDIfQq5g',DOMAIN='@eng.kinoasis.com';
+const sb=window.supabase?.createClient(URL_,PUB);
+const $=s=>document.querySelector(s),KEY='oasis-eng-2',ST=['لم تبدأ','جارية','مكتملة'];
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const money=n=>Number(n||0).toLocaleString('en-US',{maximumFractionDigits:2});
 const today=()=>new Date().toLocaleDateString('ar-SA-u-ca-gregory-nu-latn',{day:'numeric',month:'long',year:'numeric'});
-const USERS={1:'مهندس تجريبي 1',2:'مهندس تجريبي 2',admin:'المدير'};
+const isoDay=()=>new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Riyadh'});
 const LISTS={'العزل':['نظافة السطح قبل العزل','تغطية الزوايا والأركان','اختبار الماء 48 ساعة','عدم وجود فقاعات أو تمزق'],'السباكة':['مطابقة المواقع للمخطط','اختبار ضغط المواسير','ميول الصرف','تثبيت المواسير'],'الكهرباء':['مطابقة المواقع للمخطط','ارتفاع العلب موحّد','تمديد المواسير دون كسر','فصل التيار الخفيف عن القوي']};
 const FLOORS=['الأرضي','الأول','الثاني'],FLATS=['شقة 1','شقة 2','شقة 3'];
-const fresh=()=>({user:null,tasks:[{id:1,eng:'1',t:'متابعة عزل السطح',done:'اكتمل نصف السطح',st:'جارية'},{id:2,eng:'1',t:'استلام حديد الدور الأول',done:'',st:'لم تبدأ'},{id:3,eng:'2',t:'متابعة أعمال السباكة',done:'اكتمل تمديد شقتين',st:'جارية'}],checks:{'العزل|الأول|شقة 1|0':'ok','العزل|الأول|شقة 1|1':'bad'},pays:[],draft:{},sel:{b:'العزل',f:'الأول',a:'شقة 1'},view:null});
-let S=fresh();
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));return true}catch{return false}};
-let tm;const toast=m=>{const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(tm);tm=setTimeout(()=>t.hidden=true,2600)};
-const commit=m=>{const k=save();render();toast(k?m:'تم مؤقتًا، ولن يبقى بعد إغلاق الصفحة')};
-const TABS=()=>S.user==='admin'?[['admin','المتابعة'],['payments','طلبات الصرف']]:[['tasks','مهامي'],['inspections','الاستلامات'],['payments','طلب صرف']];
+
+let S={checks:{},pays:[],draft:{},sel:{b:'العزل',f:'الأول',a:'شقة 1'},view:null};
+try{S={...S,...JSON.parse(localStorage.getItem(KEY)||'{}')}}catch{}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}};
+let me=null,tasks=null,people={},edits={},newTask={t:'',e:''},chan=null,busy=true,err='';
+let tm;const toast=m=>{const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(tm);tm=setTimeout(()=>t.hidden=true,3200)};
+const boss=()=>me?.role==='manager';
+const TABS=()=>boss()?[['admin','المتابعة'],['payments','طلبات الصرف']]:[['tasks','مهامي'],['inspections','الاستلامات'],['payments','طلب صرف']];
 const page=()=>{const h=location.hash.slice(1);return TABS().some(t=>t[0]===h)?h:TABS()[0][0]};
 const opts=(a,v)=>a.map(x=>`<option${x===v?' selected':''}>${esc(x)}</option>`).join('');
+const wa=t=>'https://wa.me/?text='+encodeURIComponent(`مهمة جديدة: ${t.title}\n${location.origin+location.pathname}`);
+const state=()=>err?`<p class="bad">${esc(err)}</p><button data-retry style="margin-top:12px">إعادة المحاولة</button>`:tasks?'':'<p class="mut">جارٍ التحميل…</p>';
 
 const V={
-login:()=>`<div class="stack"><h2>اختر من تكون</h2><p class="mut">في النسخة الفعلية يكتب كل مهندس اسم المستخدم وكلمة السر هنا.</p>${Object.entries(USERS).map(([k,n])=>`<button class="${k==='admin'?'':'go'}" data-login="${k}">الدخول باسم ${esc(n)}</button>`).join('')}</div>`,
-tasks:()=>{const L=S.tasks.filter(t=>t.eng===S.user);return `<h2>مهام اليوم</h2><p class="mut">${today()}</p><div style="margin-top:14px">${L.map(t=>`<section class="item"><div class="top"><h2>${esc(t.t)}</h2><span class="tag ${t.st==='مكتملة'?'ok':''}">${esc(t.st)}</span></div>
-<label>ما أُنجز<textarea id="d${t.id}" rows="3">${esc(t.done)}</textarea></label>
-<div class="row"><label>الحالة<select id="s${t.id}">${opts(['لم تبدأ','جارية','مكتملة'],t.st)}</select></label><label class="pick">${t.img?"تغيير الصورة":"إرفاق صورة"}<input type="file" accept="image/*" id="p${t.id}" data-photo="${t.id}"></label></div>
-${t.img?`<img class="ph" src="${esc(t.img)}" alt="صورة مرفقة بالمهمة">`:''}<button class="go" data-task="${t.id}">حفظ</button></section>`).join('')||'<p>لا توجد مهام اليوم.</p>'}</div>`},
+login:()=>busy?'<p class="mut">جارٍ التحميل…</p>':`<form id="loginf" class="stack"><h2>تسجيل الدخول</h2><label>اسم المستخدم<input id="un" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" dir="ltr" required></label><label>كلمة السر<input id="pw" type="password" autocomplete="current-password" dir="ltr" required></label><p class="bad" id="lerr" role="alert">${esc(err)}</p><button class="go">دخول</button></form>`,
+tasks:()=>`<h2>مهامي</h2><p class="mut">${today()}</p>${state()}<div style="margin-top:14px">${(tasks||[]).map(t=>{const d={...t,...edits[t.id]};return `<section class="item"><div class="top"><h2>${esc(t.title)}</h2><span class="tag ${t.status==='مكتملة'?'ok':''}">${esc(t.status)}</span></div>
+<label>ما أُنجز<textarea id="d${t.id}" rows="3" maxlength="5000">${esc(d.done)}</textarea></label><label>الحالة<select id="s${t.id}">${opts(ST,d.status)}</select></label><button class="go" data-task="${t.id}">حفظ</button></section>`}).join('')||(tasks?'<p>لا توجد مهام مفتوحة.</p>':'')}</div>`,
 inspections:()=>{const {b,f,a}=S.sel,L=LISTS[b],k=i=>[b,f,a,i].join('|'),n=L.filter((_,i)=>S.checks[k(i)]).length;return `<div class="stack"><h2>الاستلامات</h2><div class="row"><label>البند<select id="b" data-sel="b">${opts(Object.keys(LISTS),b)}</select></label><label>الدور<select id="f" data-sel="f">${opts(FLOORS,f)}</select></label><label>الشقة<select id="a" data-sel="a">${opts(FLATS,a)}</select></label></div>
 <div><p>فُحص ${n} من ${L.length}</p><div class="bar"><i style="width:${n/L.length*100}%"></i></div></div>
-<div>${L.map((x,i)=>{const v=S.checks[k(i)];return `<div class="chk"><span>${esc(x)}</span><span class="seg"><button class="ok" aria-pressed="${v==='ok'}" data-chk="${i}" data-v="ok">مقبول</button><button class="bad" aria-pressed="${v==='bad'}" data-chk="${i}" data-v="bad">مرفوض</button></span></div>`}).join('')}</div><p class="mut">البنود والتقسيم مؤقتة إلى أن تعتمد التقسيم المناسب.</p></div>`},
-payments:()=>{const L=S.pays.filter(p=>S.user==='admin'||p.eng===S.user),v=S.pays.find(p=>p.id===S.view),d=S.draft;return `${v?`<div class="stack"><div class="top"><h2>طلب صرف رقم ${v.id}</h2><button data-close>إغلاق</button></div><canvas class="paper" id="paper" width="1240" height="1754" role="img" aria-label="معاينة طلب الصرف"></canvas><button class="go" id="pdf" hidden>مشاركة ملف PDF</button><p class="mut">اختر واتساب من قائمة المشاركة. وإن لم تظهر القائمة، نُزّل الملف على جهازك.</p></div>`:`${S.user==='admin'?'':`<form id="payf" class="stack"><h2>طلب صرف جديد</h2><label>المستفيد<input id="to" required value="${esc(d.to)}"></label><div class="row"><label>البند<select id="item">${opts([...Object.keys(LISTS),'أخرى'],d.item)}</select></label><label>المبلغ (ريال)<input id="amt" type="number" inputmode="decimal" min="0.01" step="0.01" required value="${esc(d.amt)}"></label></div><label>سبب الصرف<textarea id="why" rows="3" required>${esc(d.why)}</textarea></label><button class="go">إنشاء الطلب</button></form>`}
-<h2 style="margin-top:28px">الطلبات السابقة</h2>${L.map(p=>`<div class="chk"><span>رقم ${p.id}، ${esc(p.to)}<br><span class="mut">${esc(USERS[p.eng])}، ${money(p.amt)} ريال</span></span><button data-view="${p.id}">عرض</button></div>`).join('')||'<p class="mut">لا توجد طلبات بعد.</p>'}`}`},
-admin:()=>{const bad=Object.entries(S.checks).filter(e=>e[1]==='bad');return `<div class="nums"><span><b>${S.tasks.filter(t=>t.st==='مكتملة').length} من ${S.tasks.length}</b>مهام مكتملة</span><span><b class="${bad.length?'bad':''}">${bad.length}</b>بنود مرفوضة</span><span><b>${money(S.pays.reduce((s,p)=>s+ +p.amt,0))}</b>ريال مطلوب صرفها</span></div>
-<h2 style="margin-top:26px">ما أنجزه المهندسون</h2>${S.tasks.map(t=>`<section class="item"><div class="top"><b>${esc(t.t)}</b><span class="tag ${t.st==='مكتملة'?'ok':''}">${esc(t.st)}</span></div><p class="mut">${esc(USERS[t.eng])}</p><p>${esc(t.done)||'لم يكتب شيئًا بعد'}</p>${t.img?`<img class="ph" src="${esc(t.img)}" alt="صورة من الموقع">`:''}</section>`).join('')}
-${bad.length?`<h2>استلامات مرفوضة</h2>${bad.map(([k])=>{const [b,f,a,i]=k.split('|');return `<div class="chk"><span>${esc(LISTS[b][i])}<br><span class="mut">${esc(b)}، الدور ${esc(f)}، ${esc(a)}</span></span></div>`}).join('')}`:''}
-<form id="addf" class="stack" style="margin-top:28px"><h2>إسناد مهمة جديدة</h2><label>المهمة<input id="nt" required></label><label>المهندس<select id="ne"><option value="1">${USERS[1]}</option><option value="2">${USERS[2]}</option></select></label><button class="go">إضافة المهمة</button></form><button id="reset" style="margin-top:28px">مسح ما جرّبته والبدء من جديد</button>`}
+<div>${L.map((x,i)=>{const v=S.checks[k(i)];return `<div class="chk"><span>${esc(x)}</span><span class="seg"><button class="ok" aria-pressed="${v==='ok'}" data-chk="${i}" data-v="ok">مقبول</button><button class="bad" aria-pressed="${v==='bad'}" data-chk="${i}" data-v="bad">مرفوض</button></span></div>`}).join('')}</div><p class="mut">هذه الشاشة تجريبية: البنود مؤقتة، وما تحدده يبقى في هذا الجوال.</p></div>`},
+payments:()=>{const L=S.pays.filter(p=>p.eng===me.id),v=L.find(p=>p.id===S.view),d=S.draft;return `${v?`<div class="stack"><div class="top"><h2>طلب صرف رقم ${v.id}</h2><button data-close>إغلاق</button></div><canvas class="paper" id="paper" width="1240" height="1754" role="img" aria-label="معاينة طلب الصرف"></canvas><button class="go" id="pdf">مشاركة ملف PDF</button><p class="mut">اختر واتساب من قائمة المشاركة. وإن لم تظهر القائمة، نُزّل الملف على جهازك.</p></div>`:boss()?'<h2>طلبات الصرف</h2><p class="mut">لم تُربط بعد. تظهر هنا طلبات المهندسين في مرحلة لاحقة.</p>':`<form id="payf" class="stack"><h2>طلب صرف جديد</h2><p class="mut">هذه الشاشة تجريبية: الطلب يبقى في هذا الجوال.</p><label>المستفيد<input id="to" required value="${esc(d.to)}"></label><div class="row"><label>البند<select id="item">${opts([...Object.keys(LISTS),'أخرى'],d.item)}</select></label><label>المبلغ (ريال)<input id="amt" type="number" inputmode="decimal" min="0.01" step="0.01" required value="${esc(d.amt)}"></label></div><label>سبب الصرف<textarea id="why" rows="3" required>${esc(d.why)}</textarea></label><button class="go">إنشاء الطلب</button></form>
+<h2 style="margin-top:28px">الطلبات السابقة</h2>${L.map(p=>`<div class="chk"><span>رقم ${p.id}، ${esc(p.to)}<br><span class="mut">${money(p.amt)} ريال</span></span><button data-view="${p.id}">عرض</button></div>`).join('')||'<p class="mut">لا توجد طلبات بعد.</p>'}`}`},
+admin:()=>{const L=tasks||[],E=Object.values(people).filter(p=>p.role==='engineer'&&p.active);return `${state()}${tasks?`<div class="nums"><span><b>${L.filter(t=>t.status==='مكتملة').length} من ${L.length}</b>مهام مكتملة</span><span><b>${L.filter(t=>t.status==='لم تبدأ').length}</b>لم تبدأ</span></div>
+<form id="addf" class="stack" style="margin-top:26px"><h2>إسناد مهمة جديدة</h2><label>المهمة<input id="nt" required maxlength="300" value="${esc(newTask.t)}"></label><label>المهندس<select id="ne" required>${E.map(p=>`<option value="${esc(p.id)}"${p.id===newTask.e?' selected':''}>${esc(p.name)}</option>`).join('')}</select></label><button class="go">إضافة المهمة</button></form>
+<h2 style="margin-top:30px">مهام المهندسين</h2>${L.map(t=>`<section class="item"><div class="top"><b>${esc(t.title)}</b><span class="tag ${t.status==='مكتملة'?'ok':''}">${esc(t.status)}</span></div><p class="mut">${esc(people[t.engineer]?.name)}، آخر تحديث ${new Date(t.updated_at).toLocaleTimeString('ar-SA-u-nu-latn',{hour:'numeric',minute:'2-digit'})}</p><p>${esc(t.done)||'لم يكتب شيئًا بعد'}</p>${t.status==='لم تبدأ'?`<a class="wa" href="${esc(wa(t))}" target="_blank" rel="noopener">إبلاغه عبر واتساب</a>`:''}</section>`).join('')||'<p>لا توجد مهام مفتوحة.</p>'}`:''}`}
 };
 
 function paint(p){
@@ -95,7 +101,7 @@ function paint(p){
   g.fillStyle='#2d4a7c';g.fillRect(0,0,1240,210);tx('طلب صرف',1140,128,64,700,'#fff');g.textAlign='left';tx('رقم '+p.id,100,128,44,500,'#fff');g.textAlign='right';
   tx('نموذج تجريبي غير صالح للصرف',1140,290,32,700,'#b8321f');
   let y=350;const wrap=(s,max)=>{const out=[];let l='';for(const w of String(s).split(/\s+/)){const n=l?l+' '+w:w;if(l&&g.measureText(n).width>max){out.push(l);l=w}else l=n}out.push(l);return out.slice(0,7)};
-  for(const [k,v] of [['التاريخ',p.date],['المهندس',USERS[p.eng]],['المستفيد',p.to],['البند',p.item],['المبلغ',money(p.amt)+' ريال'],['سبب الصرف',p.why]]){
+  for(const [k,v] of [['التاريخ',p.date],['المهندس',p.name],['المستفيد',p.to],['البند',p.item],['المبلغ',money(p.amt)+' ريال'],['سبب الصرف',p.why]]){
     g.font=`400 36px ${F}`;const L=wrap(v,690),h=Math.max(92,L.length*54+38);
     g.fillStyle='#eef2f8';g.fillRect(840,y,300,h);g.strokeStyle='#b9c3d5';g.lineWidth=2;g.strokeRect(100,y,1040,h);
     tx(k,1110,y+58,36,700);L.forEach((s,i)=>tx(s,810,y+58+i*54,36));y+=h}
@@ -107,38 +113,67 @@ async function send(blob,name){
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
 }
 function render(){
-  const u=S.user,p=u?page():'login';$('#nav').hidden=$('#out').hidden=!u;
-  $('#sub').textContent=u?USERS[u]+'، نموذج تجريبي':'نموذج تجريبي ببيانات وهمية';
-  $('#nav').innerHTML=u?TABS().map(([k,n])=>`<a href="#${k}"${k===p?' aria-current="page"':''}>${n}</a>`).join(''):'';
+  const f=document.activeElement,id=f?.id,pos=id&&'selectionStart' in f?[f.selectionStart,f.selectionEnd]:null;
+  const p=me?page():'login',keep=p==='login'?{u:$('#un')?.value,w:$('#pw')?.value}:null;
+  $('#nav').hidden=$('#out').hidden=!me;$('#sub').textContent=me?me.name:'نسخة تجريبية';
+  $('#nav').innerHTML=me?TABS().map(([k,n])=>`<a href="#${k}"${k===p?' aria-current="page"':''}>${n}</a>`).join(''):'';
   $('#app').innerHTML=V[p]();
-  const v=p==='payments'&&S.pays.find(x=>x.id===S.view);
-  if(v){paint(v);document.fonts?.ready.then(()=>paint(v));$('#pdf').hidden=!window.jspdf}
+  if(keep&&$('#un')){$('#un').value=keep.u||'';$('#pw').value=keep.w||''}
+  const v=p==='payments'&&S.pays.find(x=>x.id===S.view&&x.eng===me.id);
+  if(v&&$('#paper')){paint(v);document.fonts?.ready.then(()=>paint(v))}
+  if(id&&$('#app').contains(document.getElementById(id))){const n=document.getElementById(id);n.focus({preventScroll:true});if(pos&&pos[0]!=null)try{n.setSelectionRange(...pos)}catch{}}
 }
-function shrink(file){return new Promise((ok,no)=>{const i=new Image(),u=URL.createObjectURL(file);i.onload=()=>{const k=Math.min(1,900/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*k;c.height=i.height*k;c.getContext('2d').drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL('image/jpeg',.7))};i.onerror=no;i.src=u})}
-const keep=()=>{S.tasks.forEach(t=>{const d=$('#d'+t.id);if(d){t.done=d.value;t.st=$('#s'+t.id).value}})};
+async function load(){
+  if(!me)return;
+  const who=me.id,[t,p]=await Promise.all([sb.from('tasks').select('id,engineer,title,done,status,day,updated_at').or(`status.neq.مكتملة,day.gte.${isoDay()}`).order('day',{ascending:false}).order('id',{ascending:false}).limit(200),boss()?sb.from('profiles').select('id,name,role,active'):{data:[]}]);
+  if(me?.id!==who)return;
+  if(t.error||p.error)err='تعذّر تحميل المهام. تحقق من الإنترنت.';
+  else{err='';tasks=t.data;people=Object.fromEntries(p.data.map(x=>[x.id,x]))}
+  render();
+}
+async function enter(user){
+  if(me?.id===user.id)return;
+  const {data,error}=await sb.from('profiles').select('id,name,role,active').eq('id',user.id).maybeSingle();
+  busy=false;
+  if(error){err='تعذّر الاتصال. حدّث الصفحة وحاول مرة أخرى.';render();return}
+  if(!data||!data.active){await sb.auth.signOut({scope:'local'});err=data?'هذا الحساب موقوف.':'هذا الحساب غير مضاف بعد.';render();return}
+  me=data;tasks=null;err='';edits={};render();load();
+  chan=sb.channel('tasks').on('postgres_changes',{event:'*',schema:'public',table:'tasks'},load).subscribe();
+}
+function leave(){me=null;tasks=null;people={};edits={};S.view=null;S.draft={};save();busy=false;if(chan){sb.removeChannel(chan);chan=null}render()}
 document.addEventListener('click',async e=>{
   const b=e.target.closest('button');if(!b)return;const D=b.dataset;
-  if(D.login){S.user=D.login;S.view=null;save();history.replaceState(null,'','#'+TABS()[0][0]);render();scrollTo(0,0)}
-  else if(b.id==='out'){S.user=null;S.view=null;S.draft={};save();render()}
-  else if(D.task){keep();commit('حُفظ ما أنجزته')}
+  if(b.id==='out'){err='';await sb.auth.signOut({scope:'local'});leave()}
+  else if('retry' in D){err='';render();load()}
+  else if(D.task){const id=+D.task;b.disabled=true;b.textContent='جارٍ الحفظ…';
+    const {data,error}=await sb.from('tasks').update({done:$('#d'+id).value,status:$('#s'+id).value}).eq('id',id).select('id,done,status,updated_at');
+    if(error||!data?.length)toast('لم يُحفظ. تحقق من الإنترنت وحاول مرة أخرى.');else{const x=edits[id];if(!x||(x.done??data[0].done)===data[0].done&&(x.status??data[0].status)===data[0].status)delete edits[id];Object.assign(tasks.find(t=>t.id===id)||{},data[0]);toast('حُفظ ما أنجزته')}
+    render()}
   else if(D.chk){const {b:x,f,a}=S.sel,k=[x,f,a,D.chk].join('|');S.checks[k]===D.v?delete S.checks[k]:S.checks[k]=D.v;save();render();$(`[data-chk="${D.chk}"][data-v="${D.v}"]`)?.focus()}
   else if(D.view){S.view=+D.view;save();render();scrollTo(0,0)}
   else if('close' in D){S.view=null;save();render()}
-  else if(b.id==='reset'){if(D.sure){S=fresh();S.user='admin';commit('بدأنا من جديد')}else{D.sure=1;b.textContent='اضغط مرة أخرى للتأكيد'}}
-  else if(b.id==='pdf'){try{const j=new window.jspdf.jsPDF({unit:'mm',format:'a4'});j.addImage($('#paper').toDataURL('image/jpeg',.9),'JPEG',0,0,210,297);await send(j.output('blob'),`payment-request-${S.view}.pdf`)}catch{toast('لم يُحفظ الملف')}}
+  else if(b.id==='pdf'){try{const j=new window.jspdf.jsPDF({unit:'mm',format:'a4'});j.addImage($('#paper').toDataURL('image/jpeg',.9),'JPEG',0,0,210,297);await send(j.output('blob'),`payment-request-${S.view}.pdf`)}catch{toast('تعذّرت مشاركة الملف')}}
 });
-document.addEventListener('change',async e=>{const t=e.target;
-  if(t.dataset.sel){S.sel[t.dataset.sel]=t.value;save();render();$('#'+t.id)?.focus()}
-  if(t.dataset.photo&&t.files[0]){try{const d=await shrink(t.files[0]);keep();S.tasks.find(x=>x.id===+t.dataset.photo).img=d;commit('أُرفقت الصورة')}catch{toast('تعذّر فتح هذه الصورة')}}
-});
-document.addEventListener('input',e=>{const k={to:'to',item:'item',amt:'amt',why:'why'}[e.target.id];if(k){S.draft[k]=e.target.value;save()}else if(/^[ds]\d+$/.test(e.target.id)){keep();save()}});
-document.addEventListener('submit',e=>{e.preventDefault();
-  if(e.target.id==='payf'){const id=Math.max(0,...S.pays.map(p=>p.id))+1;S.pays.unshift({id,eng:S.user,to:$('#to').value,item:$('#item').value,amt:$('#amt').value,why:$('#why').value,date:today()});S.draft={};S.view=id;commit('أُنشئ الطلب');scrollTo(0,0)}
-  if(e.target.id==='addf'){S.tasks.push({id:Math.max(0,...S.tasks.map(t=>t.id))+1,eng:$('#ne').value,t:$('#nt').value,done:'',st:'لم تبدأ'});commit('أُضيفت المهمة')}
+document.addEventListener('change',e=>{const t=e.target;if(t.dataset.sel){S.sel[t.dataset.sel]=t.value;save();render()}});
+document.addEventListener('input',e=>{const i=e.target.id,m=/^([ds])(\d+)$/.exec(i);
+  if(m)(edits[m[2]]??={})[m[1]==='d'?'done':'status']=e.target.value;
+  else if(i==='nt')newTask.t=e.target.value;else if(i==='ne')newTask.e=e.target.value;
+  else if(['to','item','amt','why'].includes(i)){S.draft[i]=e.target.value;save()}});
+document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target,b=f.querySelector('.go');
+  if(f.id==='loginf'){b.disabled=true;const u=$('#un').value.trim().toLowerCase(),{data,error}=await sb.auth.signInWithPassword({email:u.includes('@')?u:u+DOMAIN,password:$('#pw').value});
+    if(error){err=error.status===400?'اسم المستخدم أو كلمة السر غير صحيحة.':error.status===429?'محاولات كثيرة. انتظر قليلًا ثم حاول.':'تعذّر الاتصال. تحقق من الإنترنت.';render()}else await enter(data.user)}
+  if(f.id==='addf'){b.disabled=true;const {error}=await sb.from('tasks').insert({engineer:$('#ne').value,title:$('#nt').value.trim()});
+    if(error)toast('لم تُضف المهمة. حاول مرة أخرى.');else{newTask.t='';toast('أُضيفت المهمة');await load()}b.disabled=false}
+  if(f.id==='payf'){const id=Math.max(0,...S.pays.map(p=>p.id))+1;S.pays.unshift({id,eng:me.id,name:me.name,to:$('#to').value,item:$('#item').value,amt:$('#amt').value,why:$('#why').value,date:today()});S.draft={};S.view=id;save();render();toast('أُنشئ الطلب');scrollTo(0,0)}
 });
 addEventListener('hashchange',()=>{S.view=null;render();scrollTo(0,0)});
-const start=d=>{try{S={...fresh(),...JSON.parse(localStorage.getItem(KEY)||'{}')}}catch{}if(d?.S)S=d.S;render()};
-start();
+addEventListener('online',load);document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
+render();
+if(!sb){busy=false;err='تعذّر تحميل الصفحة كاملة. تحقق من الإنترنت ثم حدّثها.';render()}
+else{
+  sb.auth.onAuthStateChange(ev=>{if(ev==='SIGNED_OUT'&&me)setTimeout(leave,0)});
+  sb.auth.getSession().then(({data})=>data.session?enter(data.session.user):(busy=false,render()));
+}
 }
 </script>
 </body>
