@@ -33,12 +33,13 @@ header button{background:transparent;color:#fff;border-color:#ffffff66;min-heigh
 header p{font-size:14px;color:#dde6f6}
 main{padding:20px 16px 110px}
 nav{position:fixed;inset:auto 0 0;background:var(--bg);border-top:1px solid var(--line);display:flex;justify-content:center;padding:6px 6px calc(6px + env(safe-area-inset-bottom))}
-nav a{flex:1;max-width:200px;text-align:center;padding:11px 4px;border-radius:10px;color:var(--mut);text-decoration:none;font-weight:500}
+nav a{flex:1 1 auto;max-width:200px;text-align:center;padding:11px 4px;font-size:15px;border-radius:10px;color:var(--mut);text-decoration:none;font-weight:500}
 nav a[aria-current]{background:var(--soft);color:var(--link);font-weight:700}
 .stack{display:grid;gap:14px}.item{border-top:1px solid var(--line);padding:18px 0;display:grid;gap:12px}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.row>*{flex:1 1 130px}
 .pick{align-self:end;min-height:46px;border:1px dashed var(--mut);border-radius:10px;display:grid;place-items:center;position:relative;cursor:pointer}.pick input{position:absolute;inset:0;margin:0;height:100%;opacity:0;cursor:pointer}.pick:focus-within{outline:3px solid #7fa6ea}
 .wa{color:var(--link);font-weight:700;padding:8px 0}
+.big{min-height:64px;font-size:19px;width:100%}.shot{width:100%;max-height:300px;object-fit:cover;border-radius:10px;background:var(--soft);min-height:120px}.warn{border:2px solid var(--bad);border-radius:10px;padding:12px 14px}
 .hb{display:flex;gap:8px;flex:none}.hb button{padding:6px 11px;font-size:14px}
 .tag{font-size:14px;font-weight:700}.ok{color:var(--ok)}.bad{color:var(--bad)}
 .seg{display:flex;gap:8px;flex:none}.seg button{min-width:72px;padding:6px 10px}
@@ -53,6 +54,7 @@ nav a[aria-current]{background:var(--soft);color:var(--link);font-weight:700}
 <header><div class="wrap top"><div><h1 id="title">صفحة المهندسين</h1><p id="sub">نسخة تجريبية</p></div><div class="hb"><button id="pwb" hidden>كلمة السر</button><button id="out" hidden>خروج</button></div></div></header>
 <main class="wrap" id="app"></main>
 <nav id="nav" hidden></nav>
+<input type="file" id="cam" accept="image/*" capture="environment" hidden aria-label="صورة من الموقع">
 <div id="toast" role="status" hidden></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js" integrity="sha384-JcnsjUPPylna1s1fvi1u12X5qjY5OL56iySh75FdtrwhO/SWXgMjoVqcKyIIWOLk" crossorigin="anonymous"></script>
@@ -72,11 +74,14 @@ const FLOORS=['الأرضي','الأول','الثاني'],FLATS=['شقة 1','ش�
 let S={checks:{},pays:[],draft:{},sel:{b:'العزل',f:'الأول',a:'شقة 1'},view:null};
 try{S={...S,...JSON.parse(localStorage.getItem(KEY)||'{}')}}catch{}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}};
-let resetId=null;
+let resetId=null,att=null,day='',site=null,siteForm=false,pend=null,step='',photos=new Map();
+const late=()=>day===isoDay()?(att||[]).filter(a=>a.outside).length:0;
+const clock=t=>new Date(t).toLocaleTimeString('ar-SA-u-nu-latn',{hour:'numeric',minute:'2-digit',timeZone:'Asia/Riyadh'});
+const far=m=>m>=1000?(m/1000).toFixed(1)+' كم':m+' م';
 let me=null,tasks=null,people={},edits={},newTask={t:'',e:''},chan=null,busy=true,err='';
 let tm;const toast=m=>{const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(tm);tm=setTimeout(()=>t.hidden=true,3200)};
 const boss=()=>me?.role==='manager';
-const TABS=()=>boss()?[['admin','المتابعة'],['accounts','المهندسون'],['payments','طلبات الصرف']]:[['tasks','مهامي'],['inspections','الاستلامات'],['payments','طلب صرف']];
+const TABS=()=>boss()?[['admin','المتابعة'],['attend','الحضور'+(late()?` (${late()})`:'')],['accounts','المهندسون'],['payments','الصرف']]:[['tasks','مهامي'],['attend','الحضور'],['inspections','الاستلامات'],['payments','طلب صرف']];
 const page=()=>{const h=location.hash.slice(1);if(me.must_change||h==='password')return 'password';return TABS().some(t=>t[0]===h)?h:TABS()[0][0]};
 const opts=(a,v)=>a.map(x=>`<option${x===v?' selected':''}>${esc(x)}</option>`).join('');
 const wa=t=>'https://wa.me/?text='+encodeURIComponent(`مهمة جديدة: ${t.title}\n${location.origin+location.pathname}`);
@@ -92,6 +97,7 @@ inspections:()=>{const {b,f,a}=S.sel,L=LISTS[b],k=i=>[b,f,a,i].join('|'),n=L.fil
 payments:()=>{const L=S.pays.filter(p=>p.eng===me.id),v=L.find(p=>p.id===S.view),d=S.draft;return `${v?`<div class="stack"><div class="top"><h2>طلب صرف رقم ${v.id}</h2><button data-close>إغلاق</button></div><canvas class="paper" id="paper" width="1240" height="1754" role="img" aria-label="معاينة طلب الصرف"></canvas><button class="go" id="pdf">مشاركة ملف PDF</button><p class="mut">اختر واتساب من قائمة المشاركة. وإن لم تظهر القائمة، نُزّل الملف على جهازك.</p></div>`:boss()?'<h2>طلبات الصرف</h2><p class="mut">لم تُربط بعد. تظهر هنا طلبات المهندسين في مرحلة لاحقة.</p>':`<form id="payf" class="stack"><h2>طلب صرف جديد</h2><p class="mut">هذه الشاشة تجريبية: الطلب يبقى في هذا الجوال.</p><label>المستفيد<input id="to" required value="${esc(d.to)}"></label><div class="row"><label>البند<select id="item">${opts([...Object.keys(LISTS),'أخرى'],d.item)}</select></label><label>المبلغ (ريال)<input id="amt" type="number" inputmode="decimal" min="0.01" step="0.01" required value="${esc(d.amt)}"></label></div><label>سبب الصرف<textarea id="why" rows="3" required>${esc(d.why)}</textarea></label><button class="go">إنشاء الطلب</button></form>
 <h2 style="margin-top:28px">الطلبات السابقة</h2>${L.map(p=>`<div class="chk"><span>رقم ${p.id}، ${esc(p.to)}<br><span class="mut">${money(p.amt)} ريال</span></span><button data-view="${p.id}">عرض</button></div>`).join('')||'<p class="mut">لا توجد طلبات بعد.</p>'}`}`},
 password:()=>`<form id="passf" class="stack"><h2>تغيير كلمة السر</h2>${me.must_change?'<p>كلمة السر الحالية مؤقتة. اختر كلمة سر جديدة لا يعرفها غيرك للمتابعة.</p>':''}<label>كلمة السر الحالية<input id="p0" data-keep type="password" autocomplete="current-password" dir="ltr" required></label><label>كلمة السر الجديدة<input id="p1" data-keep type="password" autocomplete="new-password" minlength="8" maxlength="72" dir="ltr" required></label><label>أعد كتابة الجديدة<input id="p2" data-keep type="password" autocomplete="new-password" minlength="8" maxlength="72" dir="ltr" required></label><p class="mut">8 خانات على الأقل.</p><p class="bad" role="alert" id="perr"></p><button class="go">حفظ كلمة السر</button>${me.must_change?'':'<button type="button" data-back>رجوع</button>'}</form>`,
+attend:()=>boss()?bossAttend():myAttend(),
 accounts:()=>{const E=Object.values(people).filter(p=>p.role==='engineer').sort((a,b)=>b.active-a.active||a.name.localeCompare(b.name,'ar'));return `${state()}<form id="newf" class="stack"><h2>إضافة مهندس</h2><label>الاسم<input id="nn" data-keep maxlength="100" autocomplete="off" required></label><label>اسم المستخدم<input id="nu" data-keep dir="ltr" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" minlength="3" maxlength="30" required></label><p class="mut">بحروف إنجليزية صغيرة أو أرقام، مثل ahmed.</p><label>كلمة سر مؤقتة<input id="np" data-keep type="password" dir="ltr" autocomplete="new-password" minlength="8" maxlength="72" required></label><p class="mut">8 خانات على الأقل. سيُطلب من المهندس تغييرها عند أول دخول.</p><p class="bad" role="alert" id="nerr"></p><button class="go">إضافة المهندس</button></form>
 <h2 style="margin-top:30px">المهندسون</h2>${E.map(p=>`<section class="item"><div class="top"><div><b>${esc(p.name)}</b><p class="mut"><bdi>${esc(p.username)}</bdi>${p.active?(p.must_change?'، لم يغيّر كلمة السر المؤقتة بعد':''):''}</p></div><span class="tag ${p.active?'ok':'bad'}">${p.active?'نشط':'موقوف'}</span></div>${resetId===p.id?`<form id="resetf" class="stack"><label>كلمة سر مؤقتة جديدة<input id="rp" data-keep type="password" dir="ltr" autocomplete="new-password" minlength="8" maxlength="72" required></label><p class="bad" role="alert" id="rerr"></p><div class="row"><button class="go">حفظ</button><button type="button" data-reset="">إلغاء</button></div></form>`:`<div class="row"><button data-reset="${esc(p.id)}">كلمة سر جديدة</button><button data-active="${esc(p.id)}" data-to="${!p.active}">${p.active?'إيقاف الحساب':'تفعيل الحساب'}</button></div>`}</section>`).join('')||(tasks?'<p>لا يوجد مهندسون بعد.</p>':'')}`},
 admin:()=>{const L=tasks||[],E=Object.values(people).filter(p=>p.role==='engineer'&&p.active);return `${state()}${tasks?`<div class="nums"><span><b>${L.filter(t=>t.status==='مكتملة').length} من ${L.length}</b>مهام مكتملة</span><span><b>${L.filter(t=>t.status==='لم تبدأ').length}</b>لم تبدأ</span></div>
@@ -99,6 +105,42 @@ admin:()=>{const L=tasks||[],E=Object.values(people).filter(p=>p.role==='enginee
 <h2 style="margin-top:30px">مهام المهندسين</h2>${L.map(t=>`<section class="item"><div class="top"><b>${esc(t.title)}</b><span class="tag ${t.status==='مكتملة'?'ok':''}">${esc(t.status)}</span></div><p class="mut">${esc(people[t.engineer]?.name)}، آخر تحديث ${new Date(t.updated_at).toLocaleTimeString('ar-SA-u-nu-latn',{hour:'numeric',minute:'2-digit'})}</p><p>${esc(t.done)||'لم يكتب شيئًا بعد'}</p>${t.status==='لم تبدأ'?`<a class="wa" href="${esc(wa(t))}" target="_blank" rel="noopener">إبلاغه عبر واتساب</a>`:''}</section>`).join('')||'<p>لا توجد مهام مفتوحة.</p>'}`:''}`}
 };
 
+function myAttend(){
+  const L=att||[],next=L[0]?.kind==='حضور'?'انصراف':'حضور';
+  return `<div class="stack"><h2>الحضور والانصراف</h2><p class="mut">${today()}</p>${state()}
+${step?`<p role="status"><b>${esc(step)}</b></p>`:pend?`<div class="warn stack"><p class="bad" role="alert">${esc(pend.err)}</p><button class="go" data-again>إعادة المحاولة</button><button data-drop>إلغاء</button></div>`:att?`<button class="go big" data-cam="${next}">تسجيل ${next}</button><p class="mut">تُفتح الكاميرا لتصوير الموقع، ثم يُقرأ مكانك مرة واحدة عند الإرسال. لا تتابع الصفحة مكانك بعد ذلك.</p>`:''}
+</div><h2 style="margin-top:28px">سجل اليوم</h2>${L.map(a=>`<div class="chk"><span><b>${esc(a.kind)}</b> ${clock(a.at)}</span><span class="tag ${a.outside?'bad':'ok'}">${a.outside?'خارج نطاق الموقع':'سُجّل'}</span></div>`).join('')||(att?'<p class="mut">لم تسجل حضورًا اليوم.</p>':'')}`}
+function bossAttend(){
+  const L=att||[],E=Object.values(people).filter(p=>p.role==='engineer'&&p.active),miss=E.filter(p=>!L.some(a=>a.engineer===p.id&&a.kind==='حضور')),out=L.filter(a=>a.outside);
+  return `<div class="stack"><h2>الحضور والانصراف</h2>${state()}
+${att&&(!site||siteForm)?`<form id="sitef" class="stack warn"><h2>موقع المشروع</h2><p class="mut">إن كنت في الموقع الآن فاضغط الزر. وإلا فالصق الإحداثيات من خرائط Google.</p><button type="button" data-here>استخدام مكاني الحالي</button><label>الإحداثيات<input id="sll" data-keep dir="ltr" placeholder="24.7136, 46.6753" autocomplete="off" required></label><label>النطاق المسموح (متر)<input id="srd" data-keep type="number" inputmode="numeric" min="30" max="5000" value="${site?.radius_m??200}" required></label><p class="bad" role="alert" id="serr"></p><button class="go">حفظ موقع المشروع</button>${site?'<button type="button" data-site="">إلغاء</button>':''}</form>`:''}
+<label>اليوم<input type="date" id="aday" value="${day}" max="${isoDay()}"></label>
+${out.length?`<div class="warn"><b class="bad">تنبيه: ${out.length===1?'تسجيل واحد':'عدد التسجيلات '+out.length} خارج نطاق الموقع</b><p>${out.map(a=>`${esc(people[a.engineer]?.name)}، ${esc(a.kind)} ${clock(a.at)}`).join('<br>')}</p></div>`:''}
+${att&&miss.length?`<p><b>لم يسجلوا حضورًا:</b> ${miss.map(p=>esc(p.name)).join('، ')}</p>`:''}</div>
+${L.map(a=>`<section class="item"><div class="top"><b>${esc(people[a.engineer]?.name)}</b><span class="tag">${esc(a.kind)} ${clock(a.at)}</span></div><p class="${a.outside?'bad':''}">${a.distance_m==null?'لم يكن موقع المشروع محددًا وقت التسجيل':`يبعد ${far(a.distance_m)} عن المشروع${a.outside?'، خارج النطاق':''}`}<span class="mut">، دقة الموقع ${far(Math.round(a.accuracy_m))}</span></p><img class="shot" alt="صورة ${esc(a.kind)} من ${esc(people[a.engineer]?.name)}" data-photo="${esc(a.photo)}"><a class="wa" href="https://www.google.com/maps?q=${+a.lat},${+a.lng}" target="_blank" rel="noopener">فتح المكان في الخريطة</a></section>`).join('')||(att?'<p style="margin-top:16px">لا توجد تسجيلات في هذا اليوم.</p>':'')}
+${site&&!siteForm?`<button data-site="1" style="margin-top:20px">تعديل موقع المشروع (النطاق ${site.radius_m} م)</button>`:''}`}
+async function showPhotos(){
+  for(const i of document.querySelectorAll('img[data-photo]')){const p=i.dataset.photo;
+    if(!photos.has(p))photos.set(p,sb.storage.from('attendance').download(p).then(({data,error})=>error?(photos.delete(p),null):URL.createObjectURL(data)));
+    photos.get(p)?.then?.(u=>{if(u)i.src=u;else i.alt='تعذّر تحميل الصورة'})}
+}
+const where=()=>new Promise((ok,no)=>navigator.geolocation?navigator.geolocation.getCurrentPosition(p=>ok(p.coords),no,{enableHighAccuracy:true,timeout:25000,maximumAge:0}):no({code:0}));
+const geoMsg=e=>e?.code===1?'لم يُسمح بقراءة الموقع. فعّل إذن الموقع للمتصفح من إعدادات الجوال، ثم أعد المحاولة.':e?.code===3?'تأخر تحديد الموقع. اخرج إلى مكان مكشوف ثم أعد المحاولة.':'تعذّر تحديد الموقع. تأكد من تشغيل خدمة الموقع في الجوال، ثم أعد المحاولة.';
+function shrink(file){return new Promise((ok,no)=>{const i=new Image(),u=URL.createObjectURL(file);i.onload=()=>{const k=Math.min(1,1100/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=Math.round(i.width*k);c.height=Math.round(i.height*k);c.getContext('2d').drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(u);c.toBlob(b=>b?ok(b):no(),'image/jpeg',.65)};i.onerror=no;i.src=u})}
+async function record(){
+  const p=pend,who=me.id,say=m=>{step=m;render()},fail=m=>{if(me?.id!==who)return;p.err=m;step='';render()};
+  try{say('جارٍ تجهيز الصورة…');p.blob??=await shrink(p.file)}catch{return fail('تعذّر فتح الصورة. ألغِ والتقط صورة أخرى.')}
+  let c;try{say('جارٍ تحديد مكانك…');c=await where()}catch(e){return fail(geoMsg(e))}
+  if(me?.id!==who)return;
+  say('جارٍ الإرسال…');
+  try{
+    if(!p.path){const path=`${who}/${crypto.randomUUID()}.jpg`,{error}=await sb.storage.from('attendance').upload(path,p.blob,{contentType:'image/jpeg'});if(error)throw error;p.path=path}
+    const {error}=await sb.from('attendance').insert({kind:p.kind,lat:c.latitude,lng:c.longitude,accuracy_m:c.accuracy,photo:p.path});
+    if(error&&error.code!=='23505')throw error;
+  }catch{return fail('لم يُرسل. تحقق من الإنترنت ثم أعد المحاولة. الصورة محفوظة ما دامت الصفحة مفتوحة.')}
+  if(me?.id!==who)return;
+  pend=null;step='';toast('سُجّل ال'+p.kind);await load();
+}
 function paint(p){
   const c=$('#paper');if(!c)return;const g=c.getContext('2d'),F="'IBM Plex Sans Arabic',Tahoma,sans-serif";
   g.fillStyle='#fff';g.fillRect(0,0,1240,1754);g.direction='rtl';g.textAlign='right';
@@ -128,14 +170,23 @@ function render(){
   for(const [i,v] of keep){const n=document.getElementById(i);if(n)n.value=v}
   const v=p==='payments'&&S.pays.find(x=>x.id===S.view&&x.eng===me.id);
   if(v&&$('#paper')){paint(v);document.fonts?.ready.then(()=>paint(v))}
+  showPhotos();
   if(id&&$('#app').contains(document.getElementById(id))){const n=document.getElementById(id);n.focus({preventScroll:true});if(pos&&pos[0]!=null)try{n.setSelectionRange(...pos)}catch{}}
+}
+async function loadAttend(){
+  if(!me)return;const who=me.id,d=boss()?(day||isoDay()):isoDay(),next=new Date(Date.parse(d+'T00:00:00+03:00')+864e5).toISOString();
+  const [a,w]=await Promise.all([sb.from('attendance').select('id,engineer,kind,at,lat,lng,accuracy_m,distance_m,outside,photo').gte('at',d+'T00:00:00+03:00').lt('at',next).order('at',{ascending:false}).limit(300),boss()?sb.from('site').select('lat,lng,radius_m').maybeSingle():{data:null}]);
+  if(me?.id!==who||(boss()&&day&&day!==d))return;
+  if(a.error||w.error){err='تعذّر تحميل البيانات. تحقق من الإنترنت.';return}
+  att=a.data;site=w.data;day=d;
 }
 async function load(){
   if(!me)return;
-  const who=me.id,[t,p]=await Promise.all([sb.from('tasks').select('id,engineer,title,done,status,day,updated_at').or(`status.neq.مكتملة,day.gte.${isoDay()}`).order('day',{ascending:false}).order('id',{ascending:false}).limit(200),boss()?sb.from('profiles').select('id,username,name,role,active,must_change'):{data:[]}]);
+  if(!day||(!boss()&&day!==isoDay()))day=isoDay();
+  const who=me.id,[t,p]=await Promise.all([sb.from('tasks').select('id,engineer,title,done,status,day,updated_at').or(`status.neq.مكتملة,day.gte.${isoDay()}`).order('day',{ascending:false}).order('id',{ascending:false}).limit(200),boss()?sb.from('profiles').select('id,username,name,role,active,must_change'):{data:[]},loadAttend()]);
   if(me?.id!==who)return;
-  if(t.error||p.error)err='تعذّر تحميل المهام. تحقق من الإنترنت.';
-  else{err='';tasks=t.data;people=Object.fromEntries(p.data.map(x=>[x.id,x]))}
+  if(t.error||p.error)err='تعذّر تحميل البيانات. تحقق من الإنترنت.';
+  else{if(att)err='';tasks=t.data;people=Object.fromEntries(p.data.map(x=>[x.id,x]))}
   render();
 }
 async function enter(user){
@@ -145,7 +196,7 @@ async function enter(user){
   if(error){err='تعذّر الاتصال. حدّث الصفحة وحاول مرة أخرى.';render();return}
   if(!data||!data.active){await sb.auth.signOut({scope:'local'});err=data?'هذا الحساب موقوف.':'هذا الحساب غير مضاف بعد.';render();return}
   me=data;tasks=null;err='';edits={};render();load();
-  chan=sb.channel('tasks').on('postgres_changes',{event:'*',schema:'public',table:'tasks'},load).subscribe();
+  chan=sb.channel('live').on('postgres_changes',{event:'INSERT',schema:'public',table:'attendance'},async({new:a})=>{await load();if(boss()&&a.outside)toast(`تنبيه: ${people[a.engineer]?.name||'مهندس'} سجّل ${a.kind} خارج النطاق (${far(a.distance_m)})`)}).on('postgres_changes',{event:'*',schema:'public',table:'tasks'},load).subscribe();
 }
 const CODES={username:'اسم المستخدم غير صالح. استخدم حروفًا إنجليزية صغيرة أو أرقامًا، 3 خانات على الأقل.',name:'اكتب اسم المهندس.',password:'كلمة السر غير مقبولة. اختر كلمة أطول أو أقوى أو مختلفة عن السابقة.',exists:'اسم المستخدم مستخدم من قبل.',denied:'ليست لديك صلاحية. سجّل الدخول من جديد.'};
 async function account(body){
@@ -153,10 +204,15 @@ async function account(body){
   let c;try{c=(await error.context.json()).code}catch{}
   return CODES[c]||'لم تنجح العملية. تحقق من الإنترنت وحاول مرة أخرى.';
 }
-function leave(){resetId=null;wipe();me=null;tasks=null;people={};edits={};S.view=null;S.draft={};save();busy=false;if(chan){sb.removeChannel(chan);chan=null}render()}
+function leave(){resetId=null;history.replaceState(null,'',location.pathname+location.search);att=null;day='';site=null;siteForm=false;pend=null;step='';photos.forEach(p=>p.then?.(u=>u&&URL.revokeObjectURL(u)));photos=new Map();wipe();me=null;tasks=null;people={};edits={};S.view=null;S.draft={};save();busy=false;if(chan){sb.removeChannel(chan);chan=null}render()}
 document.addEventListener('click',async e=>{
   const b=e.target.closest('button');if(!b)return;const D=b.dataset;
   if(b.id==='out'){err='';await sb.auth.signOut({scope:'local'});leave()}
+  else if(D.cam){const c=$('#cam');c.value='';c.dataset.kind=D.cam;c.click()}
+  else if('again' in D){record()}
+  else if('drop' in D){pend=null;render()}
+  else if('site' in D){siteForm=!!D.site;render();if(siteForm&&site)$('#sll').value=`${site.lat}, ${site.lng}`}
+  else if('here' in D){b.disabled=true;b.textContent='جارٍ تحديد مكانك…';try{const c=await where();$('#sll').value=`${c.latitude.toFixed(6)}, ${c.longitude.toFixed(6)}`;$('#serr').textContent=c.accuracy>50?`الدقة الآن ${Math.round(c.accuracy)} م. راجع الإحداثيات قبل الحفظ.`:''}catch(e){$('#serr').textContent=geoMsg(e)}b.disabled=false;b.textContent='استخدام مكاني الحالي'}
   else if(b.id==='pwb')location.hash='password';
   else if('back' in D)location.hash=TABS()[0][0];
   else if('reset' in D){resetId=D.reset||null;const r=$('#rp');if(r)r.value='';render();$('#rp')?.focus()}
@@ -171,7 +227,10 @@ document.addEventListener('click',async e=>{
   else if('close' in D){S.view=null;save();render()}
   else if(b.id==='pdf'){try{const j=new window.jspdf.jsPDF({unit:'mm',format:'a4'});j.addImage($('#paper').toDataURL('image/jpeg',.9),'JPEG',0,0,210,297);await send(j.output('blob'),`payment-request-${S.view}.pdf`)}catch{toast('تعذّرت مشاركة الملف')}}
 });
-document.addEventListener('change',e=>{const t=e.target;if(t.dataset.sel){S.sel[t.dataset.sel]=t.value;save();render()}});
+document.addEventListener('change',async e=>{const t=e.target;
+  if(t.id==='cam'&&t.files[0]&&me){pend={kind:t.dataset.kind,file:t.files[0],err:''};record();return}
+  if(t.id==='aday'&&t.value&&t.validity.valid){day=t.value;att=null;render();await loadAttend();render();return}
+  if(t.dataset.sel){S.sel[t.dataset.sel]=t.value;save();render()}});
 document.addEventListener('input',e=>{const i=e.target.id,m=/^([ds])(\d+)$/.exec(i);
   if(m)(edits[m[2]]??={})[m[1]==='d'?'done':'status']=e.target.value;
   else if(i==='nt')newTask.t=e.target.value;else if(i==='ne')newTask.e=e.target.value;
@@ -179,6 +238,10 @@ document.addEventListener('input',e=>{const i=e.target.id,m=/^([ds])(\d+)$/.exec
 document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target,b=f.querySelector('.go');
   if(f.id==='loginf'){b.disabled=true;const u=$('#un').value.trim().toLowerCase(),{data,error}=await sb.auth.signInWithPassword({email:u.includes('@')?u:u+DOMAIN,password:$('#pw').value});
     if(error){err=error.status===400?'اسم المستخدم أو كلمة السر غير صحيحة.':error.status===429?'محاولات كثيرة. انتظر قليلًا ثم حاول.':'تعذّر الاتصال. تحقق من الإنترنت.';render()}else await enter(data.user)}
+  if(f.id==='sitef'){const m=/(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)/.exec($('#sll').value);
+    if(!m){$('#serr').textContent='اكتب الإحداثيات بهذا الشكل: 24.7136, 46.6753';return}
+    b.disabled=true;const {error}=await sb.from('site').upsert({id:1,lat:+m[1],lng:+m[2],radius_m:+$('#srd').value});
+    if(error){$('#serr').textContent='لم يُحفظ. حاول مرة أخرى.';b.disabled=false}else{siteForm=false;wipe();toast('حُفظ موقع المشروع');await load()}}
   if(f.id==='passf'){const n=$('#p1').value;$('#perr').textContent='';
     if(n!==$('#p2').value){$('#perr').textContent='الكلمتان الجديدتان غير متطابقتين.';return}
     if(n===$('#p0').value){$('#perr').textContent='اختر كلمة مختلفة عن الحالية.';return}
